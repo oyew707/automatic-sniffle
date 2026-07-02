@@ -151,6 +151,7 @@ activemq-data/
 .env
 .envrc
 .venv
+asvenv
 env/
 venv/
 ENV/
@@ -216,3 +217,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project Specific
+datastore

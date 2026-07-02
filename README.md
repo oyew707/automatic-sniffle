@@ -1,1 +1,34 @@
 # automatic-sniffle
+
+## Overview
+
+
+### How to test locally
+1. Activate python environemnt
+```bash
+[ ! -d "asvenv" ] && python3.12 -m venv asvenv;
+source asvenv/bin/activate; 
+```
+2. Install dependencies
+```bash
+pip install --upgrade -r requirements.txt
+```
+3. Export env variables
+```bash
+export $(xargs < .env)
+```
+3. build the fastapi
+```bash
+fastapi dev --reload --entrypoint app.main:app
+```
+
+### How to launch with docker
+1. Start up your application:
+```bash
+docker compose --file docker/compose.yaml --env-file .env up
+```
+2. Open http://localhost:8000. (This is the APP_PORT in the .env file)
+3. Stop the stack before moving on:
+```bash
+docker compose down
+```

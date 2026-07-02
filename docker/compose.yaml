@@ -1,0 +1,56 @@
+services:
+  nosql:
+    image: mongo:latest
+    container_name: nosql_db
+    restart: always
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_USERNAME}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_PASSWORD}
+    ports:
+      - "27017:27017"
+    volumes:
+      - ./datastore/mongo_data:/data/db
+
+  objstore:
+    image: dxflrs/garage:v2.3.0
+    container_name: object_store
+    restart: always
+    ports: 
+      - "3900:3900" # S3 API endpoint
+      - "3901:3901" # Internal RPC port
+      - "3903:3903" # Admin API
+    volumes:
+      - ./datastore/garage_meta:/var/lib/garage/meta
+      - ./datastore/garage_data:/var/lib/garage/data
+      - ./garage.toml:/etc/garage.toml:ro
+
+  reldb:
+    image: postgres:latest
+    container_name: relational_db
+    restart: always
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=${POSTGRES_USERNAME}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - ./datastore/reldb:/var/lib/postgresql/data
+
+  server:
+    build:
+      context: ..
+      dockerfile: docker/dockerfile
+      args:
+        - RELDB_USER=${POSTGRES_USERNAME}
+        - RELDB_PASS=${POSTGRES_PASSWORD}
+        - NOSQLDB_USER=${MONGO_USERNAME}
+        - NOSQLDB_PASS=${MONGO_PASSWORD}
+        - PROJECT_NAME=${PROJECT_NAME}
+        - APP_VERSION=${APP_VERSION}
+    restart: always
+    ports:
+      - ${APP_PORT}:5000
+    depends_on:
+      - reldb
+      - objstore
+      - nosql

@@ -1,0 +1,37 @@
+
+FROM python:latest
+
+# Set WD in container
+WORKDIR /automatic_sniffle
+
+# ARG
+ARG RELDB_USER
+ARG RELDB_PASS
+ARG NOSQLDB_USER
+ARG NOSQLDB_PASS
+ARG PROJECT_NAME
+ARG APP_VERSION
+
+# Assign env variables
+ENV RELDB_USER=${RELDB_USER}
+ENV RELDB_PASS=${RELDB_PASS}
+ENV NOSQLDB_USER=${NOSQLDB_USER}
+ENV NOSQLDB_PASS=${NOSQLDB_PASS}
+ENV PROJECT_NAME=${PROJECT_NAME}
+ENV APP_VERSION=${APP_VERSION}
+
+# Copy requirements file and install dependencies
+COPY ./requirements.txt .
+
+RUN pip install -r requirements.txt
+
+# Copy the entire folder into the contianer
+COPY . .
+
+EXPOSE 5000
+
+# Start the server
+ENTRYPOINT ["fastapi", "run"]
+CMD ["--port", "5000", "--entrypoint", "app.main:app"]
+
+
