@@ -1,4 +1,3 @@
-# File: garage.toml
 metadata_dir = "/var/lib/garage/meta"
 data_dir = "/var/lib/garage/data"
 db_engine = "sqlite"
@@ -6,10 +5,9 @@ db_engine = "sqlite"
 # Set to 1 for local single-node development
 replication_factor = 1
 
-[rpc]
-bind_addr = "[::]:3901"
-# Put a random 32-character hex string here
-rpc_secret = "8973beecf5d2b3815e1438902d38e21a"
+# RPC Configuration
+rpc_bind_addr = "[::]:3901"
+rpc_secret = "85791b523f3b9515026d418e86877b39e78a0fcc0527f40d7c8d24970c74032d"
 
 [s3_api]
 s3_region = "garage"

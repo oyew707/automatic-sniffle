@@ -25,10 +25,10 @@ fastapi dev --reload --entrypoint app.main:app
 ### How to launch with docker
 1. Start up your application:
 ```bash
-docker compose --file docker/compose.yaml --env-file .env up
+docker compose --file docker/compose.yaml --env-file .env up -d
 ```
 2. Open http://localhost:8000. (This is the APP_PORT in the .env file)
 3. Stop the stack before moving on:
 ```bash
-docker compose down
+docker compose --file docker/compose.yaml down
 ```

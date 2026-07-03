@@ -9,7 +9,7 @@ services:
     ports:
       - "27017:27017"
     volumes:
-      - ./datastore/mongo_data:/data/db
+      - ../datastore/mongo_data:/data/db
 
   objstore:
     image: dxflrs/garage:v2.3.0
@@ -20,9 +20,9 @@ services:
       - "3901:3901" # Internal RPC port
       - "3903:3903" # Admin API
     volumes:
-      - ./datastore/garage_meta:/var/lib/garage/meta
-      - ./datastore/garage_data:/var/lib/garage/data
-      - ./garage.toml:/etc/garage.toml:ro
+      - ../garage.toml:/etc/garage.toml
+      - ../datastore/garage_meta:/var/lib/garage/meta
+      - ../datastore/garage_data:/var/lib/garage/data
 
   reldb:
     image: postgres:latest
@@ -34,7 +34,7 @@ services:
       - POSTGRES_USER=${POSTGRES_USERNAME}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
     volumes:
-      - ./datastore/reldb:/var/lib/postgresql/data
+      - ../datastore/reldb:/var/lib/postgresql
 
   server:
     build:
