@@ -14,8 +14,13 @@ import json
 import pandas as pd
 import argparse
 import librosa
+from .lyrics_generator import get_lyrics
+from .genre_classifier import get_genre
+from app.db.conn import get_s3_client
+from .logger import get_logger
 
 # Constants
+logger = get_logger(__name__, "info")
 WD = os.getcwd()
 S3_BUCKET_NAME = "music-catalog"
 
@@ -31,6 +36,7 @@ def populate_music_catalog():
        [return value name - return value description (return value type)]
     -------------------------------------------------------
     """
+    s3_client = get_s3_client()
 
     parser = argparse.ArgumentParser(description="Custom Script to populate music catalog metadata and audio files")
     parser.add_argument("--data_dir", type=str, required=True, help="Path to the Folder containing the audio files and metadata file")
@@ -54,7 +60,28 @@ def populate_music_catalog():
             elif entry.name.endswith(audio_type):
                 file_base = os.path.splitext(entry.name)[0]
                 pairs.append((entry.name, f"{file_base}.info.json"))
-
+    
+    # Predict genres and lyrics for the audio files
+    genres = get_genre([os.path.join(folder_path, pair[0]) for pair in pairs])
+    lyrics = get_lyrics([os.path.join(folder_path, pair[0]) for pair in pairs])
+    
+    its = zip(pairs, genres, lyrics)
+    for (audio_file, metadata_file), genre, lyric in its:
+        res_metadata, audio_data = prep_catalog(folder_path, audio_file, metadata_file)
+        res_metadata["genres"] = genre
+        res_metadata["lyrics"] = lyric
+        # Here you can add code to save the res_metadata and audio_data to your database or S3 bucket
+        logger.info(f"Processed {audio_file} with metadata: {res_metadata}")
+        
+        s3_client.put_object(
+            Bucket=S3_BUCKET_NAME,
+            Key=res_metadata["object_file"],
+            Body=audio_data,
+        )
+        # TODO
+        # 1. Check Artists table for existing artists, if not found, add new artists to the table
+        # 2. Check Albums table for existing albums, if not found, add new albums to the table
+        # 3. Add the song metadata to the Songs table, linking to the appropriate artists and albums
 
 def convert_duration_to_seconds(duration_str):
     """
@@ -115,9 +142,7 @@ def prep_catalog(dir, audio_file, metadata_file):
         "key": estimated_key,
         "sampling_rate": int(sample_rate),
         "album": metadata.get("album"),
-        "genres":  None,  # Use a model to predict genres based on the audio file or metadata
         "cover_art": metadata.get("thumbnail"),
-        "lyrics": None,  # Use a model to predict lyrics based on the audio file or metadata
         "object_file": metadata.get('id') + ext_audio,
         "name": metadata.get("title"),
         "artists": metadata.get("artists", []),

@@ -222,3 +222,5 @@ __marimo__/
 datastore
 Music/
 .DS_Store
+tmp/
+app/models/

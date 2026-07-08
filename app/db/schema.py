@@ -35,7 +35,7 @@ class SongMetadata(BaseModel):
       album - album of the song (Playlist.Id : UUID)
       genres - genres of the song (list of str)
       cover_art - cover art of the song (str)
-      lyrics - lyrics of the song (str) 
+      lyrics - lyrics [text and timestamped texts] of the song (dict) 
 
    -------------------------------------------------------
    """
@@ -48,7 +48,7 @@ class SongMetadata(BaseModel):
    album: Optional[uuid.UUID] = None
    genres: Optional[list[str]] = []
    cover_art: Optional[str] = None
-   lyrics: Optional[str] = None
+   lyrics: Optional[dict] = None
    class Config:
        arbitrary_types_allowed = True
    
