@@ -25,10 +25,30 @@ DEVICE = torch.device(
     else ("mps" if torch.backends.mps.is_available() else "cpu")
 )
 logger.info(f"Using device: {DEVICE}")
-BATCH_SIZE = 4
-DTYPE = torch.float16 if DEVICE.type == "cuda" else torch.float32
+BATCH_SIZE = 3
+DTYPE = torch.bfloat16
 MODEL_PATH = os.path.join(os.getcwd(), "app", "models", "genre_classifier")
 
+def _get_labels_above_threshold(predictions: list[dict], threshold: float = 0.7) -> list[str]:
+    """
+    -------------------------------------------------------
+    Filters the predictions to return only the labels with cumulative scores above a given threshold.
+    -------------------------------------------------------
+    Parameters:
+       predictions - The list of predictions from the model sorted by score (list of dicts)
+       threshold - The score threshold for filtering predictions (float)
+    Returns:
+       labels_above_threshold - The list of labels with scores above the threshold (list of str)
+    -------------------------------------------------------
+    """
+    total = 0
+    labels_above_threshold = []
+    for pred in predictions:
+        total += pred["score"]
+        labels_above_threshold.append(pred["label"])
+        if total > threshold:
+            break
+    return labels_above_threshold
 
 def get_genre(audio_file_path: list[str]) -> list[str]:
     """
@@ -50,19 +70,21 @@ def get_genre(audio_file_path: list[str]) -> list[str]:
     ), f"One or more audio files do not exist"
 
     preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
-        MODEL_PATH, use_safetensors=True, local_files_only=True
+        MODEL_PATH, use_safetensors=True, local_files_only=True, low_cpu_mem_usage=True, dtype=DTYPE
     )
     model = AutoModelForAudioClassification.from_pretrained(
-        MODEL_PATH, dtype=DTYPE, use_safetensors=True, local_files_only=True
+        MODEL_PATH, dtype=DTYPE, use_safetensors=True, local_files_only=True, low_cpu_mem_usage=True,
     ).to(DEVICE)
+    model.eval()  # Set the model to evaluation mode
     genre_pipeline = pipeline(
         task="audio-classification",
         model=model,
         feature_extractor=preprocessor,
         dtype=DTYPE,
-        device=0 if DEVICE.type == "cuda" else -1,
+        device=DEVICE.type,
     )
 
-    logger.info(f"Classifying genre for audio file: {audio_file_path}")
+    logger.debug(f"Classifying genre for audio file: {audio_file_path}")
     genre = genre_pipeline(audio_file_path, batch_size=BATCH_SIZE)
-    return [g["label"] for g in genre]
+    logger.debug(f"Predicted genre: {genre}")
+    return [ _get_labels_above_threshold(g) for g in genre]

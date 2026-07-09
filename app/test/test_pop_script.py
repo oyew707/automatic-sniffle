@@ -166,7 +166,7 @@ class TestPopulateMusicCatalog(unittest.TestCase):
         self.mock_discover_audio_files.return_value = [
             (f"song_{i+1}.flac", f"song_{i+1}.info.json") for i in range(n)
         ]
-        self.mock_get_genre.return_value = choices(genres, k=n)
+        self.mock_get_genre.return_value = [choices(genres, k=2) for i in range(n)]
 
         text_lyrics = [f"Lyrics for song {i}" for i in range(1, n + 1)]
         timestamped_lyrics = [
@@ -231,7 +231,7 @@ class TestPopulateMusicCatalog(unittest.TestCase):
         self.mock_discover_audio_files.return_value = [
             (f"song_{i+1}.flac", f"song_{i+1}.info.json") for i in range(n)
         ]
-        self.mock_get_genre.return_value = choices(genres, k=n)
+        self.mock_get_genre.return_value =  [choices(genres, k=2) for i in range(n)]
 
         text_lyrics = [f"Lyrics for song {i}" for i in range(1, n + 1)]
         timestamped_lyrics = [

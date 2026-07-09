@@ -9,20 +9,13 @@ Email:   eo2233@nyu.edu
 
 # Imports
 import os
-import torch
-from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor, pipeline
+from tqdm import tqdm
+import mlx_whisper
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "info")
-DEVICE = torch.device(
-    "cuda"
-    if torch.cuda.is_available()
-    else ("mps" if torch.backends.mps.is_available() else "cpu")
-)
-DTYPE = torch.float16 if DEVICE.type == "cuda" else torch.float32
-MODEL_PATH = "app/models/lyrics_scriber"
-BATCH_SIZE = 4
+logger = get_logger(__name__, "debug")
+MODEL_PATH = "app/models/lyrics_scriber_mlx_turbo"
 
 
 def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]:
@@ -45,31 +38,17 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
         os.path.exists(audio_file_path) for audio_file_path in audio_file_path
     ), f"One or more audio files do not exist"
 
-    preprocessor = AutoProcessor.from_pretrained(
-        MODEL_PATH, use_safetensors=True, local_files_only=True
-    )
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(
-        MODEL_PATH, dtype=DTYPE, use_safetensors=True, local_files_only=True
-    ).to(DEVICE)
-    logger.info(f"Using device: {DEVICE}")
-    lyric_pipeline = pipeline(
-        task="automatic-speech-recognition",
-        model=model,
-        tokenizer=preprocessor.tokenizer,
-        feature_extractor=preprocessor.feature_extractor,
-        dtype=DTYPE,
-        device=0 if DEVICE.type == "cuda" else -1,
-    )
+    text: list[str] = []
+    chunks: list[list[dict]] = []
 
-    logger.debug(f"Generating lyrics for audio files: {audio_file_path}")
-    lyrics = lyric_pipeline(
-        audio_file_path,
-        return_timestamps=True,
-        chunk_length_s=15,
-        stride_length_s=5,
-        generate_kwargs={"task": "transcribe"},
-        batch_size=BATCH_SIZE,
-    )
-    text = [l["text"] for l in lyrics]
-    chunks = [l["chunks"] for l in lyrics]
+    for audio_file in tqdm(audio_file_path, desc="Generating lyrics"):
+        logger.info(f"Generating lyrics for {audio_file}")
+        result = mlx_whisper.transcribe(
+            audio_file,
+            path_or_hf_repo=MODEL_PATH,
+            word_timestamps=True,
+        )
+        text.append(result["text"])
+        chunks.append(result["segments"])
     return text, chunks
+

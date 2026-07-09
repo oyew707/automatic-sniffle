@@ -6,6 +6,7 @@ Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
 -------------------------------------------------------
 """
+
 # Imports
 import os
 from uuid import UUID
@@ -19,7 +20,7 @@ from transformers import Pipeline, Wav2Vec2FeatureExtractor, AutoModel
 # Constants
 random_noise = Gumbel(torch.tensor(0.0), torch.tensor(1.0))
 logger = get_logger(__name__, "info")
-DTYPE = torch.float32
+DTYPE = torch.bfloat16
 DEVICE = torch.device(
     "cuda"
     if torch.cuda.is_available()
@@ -27,7 +28,7 @@ DEVICE = torch.device(
 )
 logger.info(f"Using device: {DEVICE}")
 MERT_MODEL = "./app/models/audio_embedding/"
-BATCH_SIZE = 4
+BATCH_SIZE = 1
 
 
 class MERTAudioEmbeddingPipeline(Pipeline):
@@ -36,6 +37,21 @@ class MERTAudioEmbeddingPipeline(Pipeline):
     MERT Audio Embedding Pipeline
     -------------------------------------------------------
     """
+
+    def _sanitize_parameters(self, **kwargs):
+        """
+        -------------------------------------------------------
+        Sanitizes the parameters for the MERT pipeline
+        -------------------------------------------------------
+        Parameters:
+            kwargs - The keyword arguments to sanitize (dict)
+        Returns:
+            preprocessor_params - The preprocessor parameters (dict)
+            forward_params - The forward parameters (dict)
+            postprocessor_params - The postprocessor parameters (dict)
+        -------------------------------------------------------
+        """
+        return {}, {}, {}
 
     def preprocess(self, audio_path: str):
         """
@@ -56,7 +72,7 @@ class MERTAudioEmbeddingPipeline(Pipeline):
                 orig_freq=sample_rate, new_freq=target_sr
             )
             waveform = resampler(waveform)
-        
+
         if waveform.shape[0] > 1:
             waveform = waveform.mean(dim=0, keepdim=True)
 
@@ -67,7 +83,7 @@ class MERTAudioEmbeddingPipeline(Pipeline):
         )
 
         return inputs
-    
+
     def _forward(self, model_inputs):
         """
         -------------------------------------------------------
@@ -86,7 +102,7 @@ class MERTAudioEmbeddingPipeline(Pipeline):
             model_outputs = self.model(**model_inputs, output_hidden_states=True)
 
         return model_outputs
-    
+
     def postprocess(self, model_outputs):
         """
         -------------------------------------------------------
@@ -101,8 +117,9 @@ class MERTAudioEmbeddingPipeline(Pipeline):
         all_hidden_states = torch.stack(model_outputs.hidden_states)
         embeddings = all_hidden_states.mean(dim=0)
         time_features = torch.mean(embeddings, dim=1).squeeze(0)
-        return time_features
-    
+        return time_features.cpu().detach().numpy()
+
+
 def get_audio_embedding(audio_path: list[str]) -> list[torch.Tensor]:
     """
     -------------------------------------------------------
@@ -111,28 +128,44 @@ def get_audio_embedding(audio_path: list[str]) -> list[torch.Tensor]:
     Parameters:
        audio_path - The path to the audio file (list of str)
     Returns:
-       embeddings - The generated audio embeddings (list of torch.Tensor)   
+       embeddings - The generated audio embeddings (list of torch.Tensor)
     -------------------------------------------------------
     """
     assert all(
-        audio_path.endswith((".wav", ".mp3", ".flac"))
-        for audio_path in audio_path
+        audio_path.endswith((".wav", ".mp3", ".flac")) for audio_path in audio_path
     ), "Audio files must be in .wav, .mp3 or .flac format"
     assert all(
         os.path.exists(audio_path) for audio_path in audio_path
     ), f"One or more audio files do not exist"
 
-    processor = Wav2Vec2FeatureExtractor.from_pretrained(MERT_MODEL, local_files_only=True, trust_remote_code=True)
+    processor = Wav2Vec2FeatureExtractor.from_pretrained(
+        MERT_MODEL,
+        local_files_only=True,
+        trust_remote_code=True,
+        low_cpu_mem_usage=True,
+        dtype=DTYPE,
+    )
     # Load the Wav2Vec2 Model
-    feature_extractor = AutoModel.from_pretrained(MERT_MODEL, local_files_only=True, trust_remote_code=True).to(DEVICE)
+    feature_extractor = AutoModel.from_pretrained(
+        MERT_MODEL,
+        local_files_only=True,
+        trust_remote_code=True,
+        low_cpu_mem_usage=True,
+        dtype=DTYPE,
+    ).to(DEVICE)
     feature_extractor.eval()  # Set the model to evaluation mode
-    pipe = MERTAudioEmbeddingPipeline(model=feature_extractor, feature_extractor=processor, device=DEVICE, dtype=DTYPE)
+    pipe = MERTAudioEmbeddingPipeline(
+        model=feature_extractor, feature_extractor=processor, device=DEVICE, dtype=DTYPE
+    )
 
     logger.debug(f"Generating audio embeddings for audio file: {audio_path}")
     embeddings = pipe(audio_path, return_tensors=True, batch_size=BATCH_SIZE)
     return list(embeddings)
 
-def content_based_recommendation(song_ids: list[str | UUID], top_k: int = 5, prev_sessions: list[str | UUID] = []) -> list[tuple[str, float]]:
+
+def content_based_recommendation(
+    song_ids: list[str | UUID], top_k: int = 5, prev_sessions: list[str | UUID] = []
+) -> list[tuple[str, float]]:
     """
     -------------------------------------------------------
     Generates content-based recommendations based on the audio embedding.
@@ -170,23 +203,31 @@ def content_based_recommendation(song_ids: list[str | UUID], top_k: int = 5, pre
                 prev_ids.append(song_id)
 
     assert len(query_embeddings) > 0, "No embeddings found for the provided song IDs"
-    assert len(key_embeddings) > 0, "No embeddings found for other songs in the database"
+    assert (
+        len(key_embeddings) > 0
+    ), "No embeddings found for other songs in the database"
     query_embeddings = torch.stack(query_embeddings) * 0.8
     if len(prev_embeddings) > 0:
-        prev_embeddings = torch.stack(prev_embeddings) * 0.2 
+        prev_embeddings = torch.stack(prev_embeddings) * 0.2
         query_embeddings = torch.cat((query_embeddings, prev_embeddings), dim=0)
     key_embeddings = torch.stack(key_embeddings)
 
     # Compute Cross Attention Scores
     with torch.no_grad():
-        attn = torch.matmul(query_embeddings, key_embeddings.T) / torch.sqrt(torch.tensor(query_embeddings.shape[-1], dtype=torch.float32))
+        attn = torch.matmul(query_embeddings, key_embeddings.T) / torch.sqrt(
+            torch.tensor(query_embeddings.shape[-1], dtype=torch.float32)
+        )
         attention_scores = attn.mean(dim=0)
 
     # Add random noise to the attention scores to introduce stochasticity
-    new_attention_scores = torch.softmax(attention_scores, dim=-1) + random_noise.sample(attention_scores.shape).to(DEVICE)
+    new_attention_scores = torch.softmax(
+        attention_scores, dim=-1
+    ) + random_noise.sample(attention_scores.shape).to(DEVICE)
 
     # Compute the top_k recommendations based on the attention scores
-    top_k_scores, top_k_indices = torch.topk(new_attention_scores, k=min(top_k, len(value_ids)), dim=-1)
+    top_k_scores, top_k_indices = torch.topk(
+        new_attention_scores, k=min(top_k, len(value_ids)), dim=-1
+    )
     top_k_song_ids = [value_ids[i.item()] for i in top_k_indices]
 
     return top_k_song_ids, top_k_scores.tolist()

@@ -33,7 +33,7 @@ from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed
 from .logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "info")
+logger = get_logger(__name__, "debug")
 WD = os.getcwd()
 S3_BUCKET_NAME = "music-catalog"
 
@@ -203,12 +203,7 @@ def get_or_create_song(res_metadata, artist_ids, album_id):
 def populate_music_catalog():
     """
     -------------------------------------------------------
-    [Function Description]
-    -------------------------------------------------------
-    Parameters:
-       [parameter name - parameter description (parameter type and constraints)]
-    Returns:
-       [return value name - return value description (return value type)]
+    Populates the music catalog with metadata and audio files from the specified folder
     -------------------------------------------------------
     """
     # Ensure that the tables exist in the database
@@ -233,8 +228,11 @@ def populate_music_catalog():
     genres, lyrics, audio_embeddings = None, None, None
     try:
         genres = get_genre([os.path.join(folder_path, pair[0]) for pair in pairs])
+        logger.info(f"Genres generated for audio files")
         lyrics = get_lyrics([os.path.join(folder_path, pair[0]) for pair in pairs])
+        logger.info(f"Lyrics generated for audio files")
         audio_embeddings = get_audio_embedding([os.path.join(folder_path, pair[0]) for pair in pairs])
+        logger.info(f"Audio embeddings generated for audio files")
     except RuntimeError as e:
         logger.error(f"Error occurred while generating genres or lyrics: {e}")
     finally:
@@ -326,10 +324,10 @@ def prep_catalog(dir, audio_file, metadata_file):
         metadata = json.load(fp)
 
     res_metadata = {
-        "duration": convert_duration_to_seconds(metadata.get("duration", "0:00")),
+        "duration": metadata.get("duration") or convert_duration_to_seconds(metadata.get("duration_string", "0:00")),
         "release_date": datetime.strptime(
             metadata.get("release_date", metadata.get("upload_date", "00000000")),
-            "%Y-%m-%d",
+            "%Y%m%d",
         ),
         "explicit": metadata.get("age_limit", 0) > 0,
         "bpm": int(bpm),
