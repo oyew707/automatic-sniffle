@@ -10,8 +10,12 @@ Email:   eo2233@nyu.edu
 # Imports
 import os
 from tqdm import tqdm
-import mlx_whisper
 from app.utils.logger import get_logger
+
+try:
+    import mlx_whisper
+except ImportError:
+    mlx_whisper = None
 
 # Constants
 logger = get_logger(__name__, "debug")
@@ -37,6 +41,8 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
     assert all(
         os.path.exists(audio_file_path) for audio_file_path in audio_file_path
     ), f"One or more audio files do not exist"
+    if mlx_whisper is None:
+        raise RuntimeError("mlx_whisper is unavailable in this environment")
 
     text: list[str] = []
     chunks: list[list[dict]] = []
@@ -51,4 +57,3 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
         text.append(result["text"])
         chunks.append(result["segments"])
     return text, chunks
-
