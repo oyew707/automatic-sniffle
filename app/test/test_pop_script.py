@@ -8,17 +8,17 @@ Email:   eo2233@nyu.edu
 """
 
 # Imports
-from random import choices, randint
+from random import choices, randint, uniform
 import boto3
 import unittest
-from unittest.mock import patch, MagicMock, mock_open
+from unittest.mock import patch, MagicMock
 from datetime import datetime
 from moto import mock_aws
 from app.utils.populate_music_catalog import (
     convert_duration_to_seconds,
     populate_music_catalog,
 )
-import os
+import torch
 
 # Constants
 MOCK_S3_BUCKET = "test-bucket"
@@ -39,6 +39,7 @@ genres = [
     "Punk",
     "Disco",
 ]
+
 
 @mock_aws
 class TestPopulateMusicCatalog(unittest.TestCase):
@@ -62,7 +63,7 @@ class TestPopulateMusicCatalog(unittest.TestCase):
             "app.utils.populate_music_catalog.S3_BUCKET_NAME",
             MOCK_S3_BUCKET,
         ).start()
-        
+
         self.mock_get_s3_client = patch(
             "app.utils.populate_music_catalog.get_s3_client", return_value=self.s3
         ).start()
@@ -83,6 +84,10 @@ class TestPopulateMusicCatalog(unittest.TestCase):
             "app.utils.populate_music_catalog.get_lyrics"
         ).start()
 
+        self.mock_get_audio_embedding = patch(
+            "app.utils.populate_music_catalog.get_audio_embedding"
+        ).start()
+
         self.mock_prep_catalog = patch(
             "app.utils.populate_music_catalog.prep_catalog"
         ).start()
@@ -98,7 +103,6 @@ class TestPopulateMusicCatalog(unittest.TestCase):
         self.mock_create_song = patch(
             "app.utils.populate_music_catalog.get_or_create_song"
         ).start()
-
 
     def tearDown(self):
         """
@@ -194,6 +198,10 @@ class TestPopulateMusicCatalog(unittest.TestCase):
         self.mock_create_album.return_value = album
         self.mock_create_artist.return_value = ["artist1"]
 
+        self.mock_get_audio_embedding.return_value = [
+            torch.tensor([uniform(0, 1) for _ in range(512)]) for _ in range(n)
+        ]
+
         # Act
         populate_music_catalog()
 
@@ -252,6 +260,9 @@ class TestPopulateMusicCatalog(unittest.TestCase):
 
         self.s3.put_object = MagicMock(side_effect=RuntimeError("S3 unavailable"))
         self.mock_prep_catalog.side_effect = prep_catalog_side_effect
+        self.mock_get_audio_embedding.return_value = [
+            torch.tensor([uniform(0, 1) for _ in range(512)]) for _ in range(n)
+        ]
 
         # Act & Assert
         with self.assertRaises(RuntimeError):
@@ -284,6 +295,7 @@ class TestPopulateMusicCatalog(unittest.TestCase):
         ]
         self.mock_get_genre.side_effect = RuntimeError("Model unavailable")
         self.mock_get_lyrics.side_effect = RuntimeError("Model unavailable")
+        self.mock_get_audio_embedding.side_effect = RuntimeError("Model unavailable")
 
         def prep_catalog_side_effect(folder, audio_file, metadata_file):
             i = int(audio_file.split("_")[1].split(".")[0])

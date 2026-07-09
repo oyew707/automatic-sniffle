@@ -29,7 +29,7 @@ from app.db.repository import (
     insert_song,
     ensure_table_exists,
 )
-from app.db.schema import Artist, Playlist, Song, SongMetadata
+from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed
 from .logger import get_logger
 
 # Constants
@@ -215,6 +215,7 @@ def populate_music_catalog():
     ensure_table_exists(Artist)
     ensure_table_exists(Playlist)
     ensure_table_exists(Song)
+    ensure_table_exists(Embed)
     
     s3_client = get_s3_client()
 
@@ -229,7 +230,7 @@ def populate_music_catalog():
     pairs = discover_audio_files(folder_path, audio_type)
 
     # Predict genres and lyrics for the audio files
-    genres, lyrics = None, None
+    genres, lyrics, audio_embeddings = None, None, None
     try:
         genres = get_genre([os.path.join(folder_path, pair[0]) for pair in pairs])
         lyrics = get_lyrics([os.path.join(folder_path, pair[0]) for pair in pairs])
@@ -249,7 +250,7 @@ def populate_music_catalog():
         res_metadata, audio_data = prep_catalog(folder_path, audio_file, metadata_file)
         res_metadata["genres"] = genre
         res_metadata["lyrics"] = {"text": text_lyric, "timestamped": timestamped_lyric}
-        res_metadata["audio_embedding"] = audio_embedding.tolist() if audio_embeddings else None
+        res_metadata["audio_embedding"] = audio_embedding.tolist() if audio_embedding is not None else None
         logger.debug(f"Processed {audio_file} with metadata: {res_metadata}")
 
         # Upload the audio file to S3

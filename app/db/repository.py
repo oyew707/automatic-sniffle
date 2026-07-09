@@ -304,7 +304,7 @@ def get_all_embeddings() -> list[dict[str, Any]]:
     rows = _fetch_all(query)
     return rows if rows else []
 
-def get_songs_by_artist(artist_id: UUID | None, user_name: str | None) -> list[Song]:
+def get_songs_by_artist(artist_id: UUID | None = None, user_name: str | None = None) -> list[Song]:
     """
     -------------------------------------------------------
     Fetches all songs by a given artist from the database.
@@ -333,7 +333,7 @@ def get_songs_by_artist(artist_id: UUID | None, user_name: str | None) -> list[S
     return [Song(**row) for row in rows] if rows else []
 
 
-def get_songs_by_album(album_id: UUID | None, album_name: str | None) -> list[Song]:
+def get_songs_by_album(album_id: UUID | None = None, album_name: str | None = None) -> list[Song]:
     """
     -------------------------------------------------------
     Fetches all songs by a given album from the database.
@@ -356,8 +356,8 @@ def get_songs_by_album(album_id: UUID | None, album_name: str | None) -> list[So
             return []
         album_id = album.playlist_id
     album_id = _normalize_uuid(album_id)
-    query = "SELECT * FROM songs WHERE %(album_id)s = ANY(album_ids)"
-    params = {"album_id": album_id}
+    query = "SELECT * FROM songs WHERE meta->>'album' = %(album_id)s "
+    params = {"album_id": str(album_id)}
     logger.debug(f"Fetching songs by album with query: {query} and params: {params}")
     rows = _fetch_all(query, params)
     return [Song(**row) for row in rows] if rows else []
@@ -469,7 +469,7 @@ def insert_song(song: Song, audio_embedding: list[float]) -> Optional[Song]:
     artist_ids = _normalize_uuid_list(song.artist_ids)
     metadata = Json(song.meta.model_dump()) if song.meta else None
 
-    logger.info(f"Inserting/updating song : {title}")
+    logger.info(f"Inserting/updating song : {title}, m {song.meta.album if metadata else 'No Album'}")
     row = _upsert_one(
         """
         INSERT INTO songs (song_id, title, artist_ids, meta, created_at, updated_at)
@@ -498,6 +498,7 @@ def insert_song(song: Song, audio_embedding: list[float]) -> Optional[Song]:
         INSERT INTO embeddings (song_id, model, vector)
         VALUES (%(song_id)s, %(model)s, %(vector)s)
         ON CONFLICT (song_id, model) DO NOTHING
+        RETURNING *
         """,
         {
             "song_id": song_id,

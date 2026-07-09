@@ -13,7 +13,7 @@ import json
 from pydantic import BaseModel
 import uuid
 from datetime import datetime, date
-from sqlmodel import Field, SQLModel, Column
+from sqlmodel import Field, SQLModel, Column, Float
 from typing import Optional, TypedDict, List
 from sqlalchemy.dialects.postgresql import JSONB, ARRAY, UUID as PG_UUID
 
@@ -32,7 +32,7 @@ class SongMetadata(BaseModel):
        bpm - beats per minute of the song (int)
        key - key of the song (str)
        sampling_rate - sampling rate of the song (int)
-       album - album of the song (Playlist.Id : UUID)
+       album - album of the song (str value of Playlist.Id : UUID)
        genres - genres of the song (list of str)
        cover_art - cover art of the song (str)
        lyrics - lyrics [text and timestamped texts] of the song (dict)
@@ -46,7 +46,7 @@ class SongMetadata(BaseModel):
     bpm: int
     key: str
     sampling_rate: int
-    album: Optional[uuid.UUID] = None
+    album: Optional[str] = None
     genres: Optional[list[str]] = []
     cover_art: Optional[str] = None
     lyrics: Optional[dict] = None
@@ -204,5 +204,5 @@ class Embed(SQLModel, table=True):
     song_id: uuid.UUID = Field(
         ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
     )
-    model: str = Field(..., index=True)
-    vector: list[float] = Field(..., sa_column=Column(ARRAY(float)))
+    model: str = Field(..., index=True, primary_key=True)
+    vector: list[float] = Field(..., sa_column=Column(ARRAY(Float)))
