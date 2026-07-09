@@ -19,6 +19,7 @@ import argparse
 import librosa
 from .lyrics_generator import get_lyrics
 from .genre_classifier import get_genre
+from .recommendations import get_audio_embedding
 from app.db.conn import get_s3_client
 from app.db.repository import (
     get_album,
@@ -232,20 +233,23 @@ def populate_music_catalog():
     try:
         genres = get_genre([os.path.join(folder_path, pair[0]) for pair in pairs])
         lyrics = get_lyrics([os.path.join(folder_path, pair[0]) for pair in pairs])
+        audio_embeddings = get_audio_embedding([os.path.join(folder_path, pair[0]) for pair in pairs])
     except RuntimeError as e:
         logger.error(f"Error occurred while generating genres or lyrics: {e}")
     finally:
         genres = genres if genres else [None] * len(pairs)
         lyrics = lyrics if lyrics else ([""] * len(pairs), [{}] * len(pairs))
+        audio_embeddings = audio_embeddings if audio_embeddings else [None] * len(pairs)
 
     audio_files, metadata_files = zip(*pairs) if pairs else ([], [])
-    its = zip(audio_files, metadata_files, genres, lyrics[0], lyrics[1])
+    its = zip(audio_files, metadata_files, genres, lyrics[0], lyrics[1], audio_embeddings)
     
-    for audio_file, metadata_file, genre, text_lyric, timestamped_lyric in its:
+    for audio_file, metadata_file, genre, text_lyric, timestamped_lyric, audio_embedding in its:
         logger.debug(f"Processing audio file: {audio_file}, metadata file: {metadata_file}, genre: {genre}")
         res_metadata, audio_data = prep_catalog(folder_path, audio_file, metadata_file)
         res_metadata["genres"] = genre
         res_metadata["lyrics"] = {"text": text_lyric, "timestamped": timestamped_lyric}
+        res_metadata["audio_embedding"] = audio_embedding.tolist() if audio_embeddings else None
         logger.debug(f"Processed {audio_file} with metadata: {res_metadata}")
 
         # Upload the audio file to S3

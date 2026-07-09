@@ -152,6 +152,34 @@ def _fetch_one(
     finally:
         conn.close()
 
+def _fetch_all(
+    query: str, params: Optional[Mapping[str, Any]] = None
+) -> list[dict[str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches all rows from the database.
+    -------------------------------------------------------
+    Parameters:
+       query - The SQL query to execute (str)
+       params - The parameters for the SQL query (Mapping[str, Any], optional)
+    Returns:
+       rows - The fetched rows (list[dict[str, Any]])
+    -------------------------------------------------------
+    """
+    conn = get_postgres_conn(POST_DB)
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            conn.commit()
+            return [dict(row) for row in rows] if rows else []
+    except Exception as e:
+        logger.error(f"Error executing query: {e}")
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
 
 def ensure_table_exists(model: BaseModel) -> None:
     """
@@ -262,6 +290,78 @@ def get_song(
     row = _fetch_one(query, params)
     return Song(**row) if row else None
 
+def get_all_embeddings() -> list[dict[str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches all embeddings from the database.
+    -------------------------------------------------------
+    Returns:
+       embeddings - The fetched embeddings (list[dict[str, Any]])
+    -------------------------------------------------------
+    """
+    query = "SELECT * FROM embeddings"
+    logger.debug(f"Fetching all embeddings with query: {query}")
+    rows = _fetch_all(query)
+    return rows if rows else []
+
+def get_songs_by_artist(artist_id: UUID | None, user_name: str | None) -> list[Song]:
+    """
+    -------------------------------------------------------
+    Fetches all songs by a given artist from the database.
+    -------------------------------------------------------
+    Parameters:
+       artist_id - The ID of the artist (UUID)
+    Returns:
+       songs - The fetched songs (list[Song])
+    -------------------------------------------------------
+    """ 
+    assert artist_id or user_name, "Either artist_id or user_name must be provided"
+    if (artist_id is None) == (user_name is None):
+        raise ValueError("Provide either artist_id or user_name, not both.")
+    
+    if user_name:
+        artist = get_artist(username=user_name)
+        if not artist:
+            logger.warning(f"No artist found with username: {user_name}")
+            return []
+        artist_id = artist.person_id
+    artist_id = _normalize_uuid(artist_id)
+    query = "SELECT * FROM songs WHERE %(artist_id)s = ANY(artist_ids)"
+    params = {"artist_id": artist_id}
+    logger.debug(f"Fetching songs by artist with query: {query} and params: {params}")
+    rows = _fetch_all(query, params)
+    return [Song(**row) for row in rows] if rows else []
+
+
+def get_songs_by_album(album_id: UUID | None, album_name: str | None) -> list[Song]:
+    """
+    -------------------------------------------------------
+    Fetches all songs by a given album from the database.
+    -------------------------------------------------------
+    Parameters:
+       album_id - The ID of the album (UUID)
+       album_name - The name of the album (str)
+    Returns:
+       songs - The fetched songs (list[Song])
+    -------------------------------------------------------
+    """
+    assert album_id or album_name, "Either album_id or album_name must be provided"
+    if (album_id is None) == (album_name is None):
+        raise ValueError("Provide either album_id or album_name, not both.")
+
+    if album_name:
+        album = get_album(name=album_name)
+        if not album:
+            logger.warning(f"No album found with name: {album_name}")
+            return []
+        album_id = album.playlist_id
+    album_id = _normalize_uuid(album_id)
+    query = "SELECT * FROM songs WHERE %(album_id)s = ANY(album_ids)"
+    params = {"album_id": album_id}
+    logger.debug(f"Fetching songs by album with query: {query} and params: {params}")
+    rows = _fetch_all(query, params)
+    return [Song(**row) for row in rows] if rows else []
+
 
 def insert_artist(artist: Artist) -> Optional[Artist]:
     """
@@ -351,13 +451,14 @@ def insert_album(album: Playlist) -> Optional[Playlist]:
     return Playlist(**row) if row else None
 
 
-def insert_song(song: Song) -> Optional[Song]:
+def insert_song(song: Song, audio_embedding: list[float]) -> Optional[Song]:
     """
     -------------------------------------------------------
     Inserts or updates a song in the database.
     -------------------------------------------------------
     Parameters:
        song - The song to insert or update (Song)
+       audio_embedding - The audio embedding for the song (list of float)
     Returns:
        song - The inserted or updated song (Song)
     -------------------------------------------------------
@@ -389,4 +490,19 @@ def insert_song(song: Song) -> Optional[Song]:
     )
     logger.info("Clearing cache for get_song to ensure fresh data is fetched next time.")
     get_song.cache_clear()  # Clear the cache for get_song to ensure fresh data is
+
+    # Store the audio embedding in a separate table for embeddings
+    logger.info(f"Storing audio embedding for song : {title}")
+    _upsert_one(
+        """
+        INSERT INTO embeddings (song_id, model, vector)
+        VALUES (%(song_id)s, %(model)s, %(vector)s)
+        ON CONFLICT (song_id, model) DO NOTHING
+        """,
+        {
+            "song_id": song_id,
+            "model": "mert",
+            "vector": audio_embedding,
+        }
+    )
     return Song(**row) if row else None

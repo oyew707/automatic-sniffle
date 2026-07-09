@@ -60,7 +60,7 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
         os.path.exists(audio_file_path) for audio_file_path in audio_file_path
     ), f"One or more audio files do not exist"
 
-    logger.info(f"Generating lyrics for audio file: {audio_file_path}")
+    logger.debug(f"Generating lyrics for audio files: {audio_file_path}")
     lyrics = lyric_pipeline(
         audio_file_path,
         return_timestamps=True,
