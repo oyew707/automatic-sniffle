@@ -9,6 +9,7 @@ Email:   eo2233@nyu.edu
 
 # Imports
 from __future__ import annotations
+import os
 from pydantic import BaseModel
 from sqlmodel import SQLModel
 from functools import lru_cache
@@ -22,7 +23,7 @@ from app.utils.logger import get_logger
 # Constants
 logger = get_logger(__name__, "info")
 register_uuid()
-POST_DB = "music_catalog"
+POST_DB = os.getenv("POSTGRES_DB", "music_catalog")
 
 
 def _normalize_uuid(value: Any) -> UUID:

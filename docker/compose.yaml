@@ -33,8 +33,9 @@ services:
     environment:
       - POSTGRES_USER=${POSTGRES_USERNAME}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
     volumes:
-      - ../datastore/reldb:/var/lib/postgresql
+      - ../datastore/reldb:/var/lib/postgresql/data
 
   server:
     build:
@@ -45,6 +46,8 @@ services:
         - RELDB_PASS=${POSTGRES_PASSWORD}
         - NOSQLDB_USER=${MONGO_USERNAME}
         - NOSQLDB_PASS=${MONGO_PASSWORD}
+        - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+        - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
         - PROJECT_NAME=${PROJECT_NAME}
         - APP_VERSION=${APP_VERSION}
     restart: always

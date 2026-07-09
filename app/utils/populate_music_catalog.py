@@ -339,3 +339,6 @@ def prep_catalog(dir, audio_file, metadata_file):
     }
 
     return res_metadata, audio_data
+
+if __name__ == "__main__":
+    populate_music_catalog()
