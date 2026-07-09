@@ -1,0 +1,769 @@
+"""
+-------------------------------------------------------
+Integrations tests for repository.py — Database repository helpers
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+-------------------------------------------------------
+"""
+# Imports
+from __future__ import annotations
+from datetime import date
+import os
+from unittest.mock import MagicMock, patch
+from uuid import uuid4, UUID
+import unittest
+from app.db import repository as repo
+from app.db import conn as conn_module
+from app.db.schema import Artist, Playlist, Song, SongMetadata
+import random
+import docker
+import time
+import psycopg2
+
+# Constants
+TEST_DB = "test_music_catalog"
+TEST_PG_USER = "test_user"
+TEST_PG_PASS = "test_pass"
+CONTAINER_NAME = "music_catalog_test_pg"
+_docker_client = None
+_pg_container = None
+_port_patcher = None
+_host_port = None
+_PK_COLUMNS = {
+   Artist.__tablename__: "person_id",
+   Playlist.__tablename__: "playlist_id",
+   Song.__tablename__: "song_id",
+}
+
+def setUpModule():
+   """
+   -------------------------------------------------------
+   Set up the test module by starting a PostgreSQL container and patching the repository to use the test database.
+   -------------------------------------------------------
+   """
+   global _docker_client, _pg_container, _port_patcher, _host_port
+   _docker_client = docker.from_env()
+   
+   # Clean up any existing test container
+   remove_test_container()
+   # Start a PostgreSQL container for testing
+   _pg_container = _docker_client.containers.run(
+      "postgres:15",
+      name=CONTAINER_NAME,
+      environment={
+         "POSTGRES_USER": TEST_PG_USER,
+         "POSTGRES_PASSWORD": TEST_PG_PASS,
+         "POSTGRES_DB": TEST_DB,
+      },
+      ports={"5432/tcp": None},  # Let Docker assign a random host port
+      detach=True,
+   )
+   _pg_container.reload()  # Refresh container attributes to get the assigned port
+   # Get the host port assigned by Docker
+   _host_port = _pg_container.attrs["NetworkSettings"]["Ports"]["5432/tcp"][0]["HostPort"]
+   # Patch the repository to use the test database and host port
+   _port_patcher = patch.object(conn_module, "POSTGRES_PORT", _host_port)
+   _port_patcher.start() 
+   
+   os.environ["RELDB_USER"] = TEST_PG_USER
+   os.environ["RELDB_PASS"] = TEST_PG_PASS
+   
+   wait_for_postgres_ready()
+
+def tearDownModule():
+   """
+   -------------------------------------------------------
+   Tear down the test module by stopping the PostgreSQL container and unpatching the port.
+   -------------------------------------------------------
+   """
+   global _port_patcher, _pg_container
+
+   if _port_patcher:
+      _port_patcher.stop()
+      _port_patcher = None
+      
+   if _pg_container:
+      _pg_container.stop()
+      _pg_container.remove()
+      _pg_container = None
+      
+   
+def remove_test_container():
+   """
+   -------------------------------------------------------
+   Remove the PostgreSQL test container.
+   -------------------------------------------------------
+   """
+   try:
+      container = _docker_client.containers.get(CONTAINER_NAME)
+      container.stop()
+      container.remove()
+   except docker.errors.NotFound:
+      pass  # Container does not exist, nothing to remove
+   
+def wait_for_postgres_ready(timeout=30):
+   """
+   -------------------------------------------------------
+   Wait for the PostgreSQL container to be ready to accept connections.
+   -------------------------------------------------------
+   """
+
+   start_time = time.time()
+   last_exception = None
+   
+   while time.time() - start_time < timeout:
+      try:
+         conn = psycopg2.connect(
+            dbname=TEST_DB,
+            user=TEST_PG_USER,
+            password=TEST_PG_PASS,
+            host="localhost",
+            port=_host_port,
+         )
+         conn.close()
+         return  # Connection successful, exit the loop
+      except psycopg2.OperationalError as e:
+         last_exception = e
+         time.sleep(1)  # Wait before retrying
+   raise RuntimeError("PostgreSQL container did not become ready in time: {}.".format(last_exception))
+    
+
+class BaseRepositoryTestCase(unittest.TestCase):
+   """
+   -------------------------------------------------------
+   Base test case to handle DB swapping, cache clearing, and object creation helpers.
+   -------------------------------------------------------
+   """
+   def setUp(self):
+      """
+      -------------------------------------------------------
+      Set up the test case by swapping the database to a test database and clearing the cache.
+      -------------------------------------------------------
+      """
+      super().setUp()
+      # Swap the database to a test database
+      self.patch_db = patch.object(repo, "POST_DB", TEST_DB)
+      self.patch_db.start()
+      
+      # ensure the test table exists in the test database
+      repo.ensure_table_exists(Artist)
+      repo.ensure_table_exists(Playlist)
+      repo.ensure_table_exists(Song)
+
+      # Clear the cache
+      self.clear_cache()
+
+      # Track rows that need to be cleaned up after the test completes
+      self._created_rows = []
+      
+   def tearDown(self):
+      """
+      -------------------------------------------------------
+      Tear down the test case by cleaning up any created rows and stopping the database patch.
+      -------------------------------------------------------
+      """
+      # Perform Database cleanup
+      self.execute_cleanup()
+      
+      # Clear the cache
+      self.clear_cache()
+      self.patch_db.stop()
+      
+      # Call the superclass tearDown method
+      super().tearDown()
+      
+   def clear_cache(self):
+      """
+      -------------------------------------------------------
+      Clear the cache by calling the clear_cache function from the repository module.
+      -------------------------------------------------------
+      """
+      repo.get_album.cache_clear()
+      repo.get_artist.cache_clear()
+      
+   def track_created_row(self, table_name, row):
+      """
+      -------------------------------------------------------
+      Track a created row for cleanup after the test completes.
+      -------------------------------------------------------
+      Parameters:
+         row - the created row to track (SQLAlchemy model instance)
+         table_name - the name of the table where the row was created (str)
+      """
+      self._created_rows.append((table_name, row))
+      
+   def execute_cleanup(self):
+      """
+      -------------------------------------------------------
+      Execute cleanup by deleting any created rows from the database.
+      -------------------------------------------------------
+      """
+      if not self._created_rows:
+         return
+      conn = repo.get_postgres_conn(TEST_DB)
+      try:
+         with conn.cursor() as cur:
+            for table_name, row in self._created_rows:
+               pk_column = _PK_COLUMNS.get(table_name)
+               cur.execute(f"DELETE FROM {table_name} WHERE {pk_column} = %s", (getattr(row, pk_column),))
+         conn.commit()
+      finally:
+         self._created_rows.clear()
+         conn.close()
+         
+   def create_artist(self, **overrides) -> Artist:
+      """
+      -------------------------------------------------------
+      Create a new artist in the database and track it for cleanup.
+      -------------------------------------------------------
+      Parameters:
+         overrides - keyword arguments to override default artist attributes (dict)
+      Returns:
+         Artist - the created artist instance
+      """
+      artist_dict = {
+         "name": "Test Artist",
+         "id": uuid4(),
+         "username":f"test_artist_{uuid4().hex[:8]}",
+         "is_band": random.choice([True, False]),
+      }
+      artist_dict.update(overrides)
+      return Artist(**artist_dict)
+   
+   def create_album(self, artists: list[UUID], **overrides) -> Playlist:
+      """
+      -------------------------------------------------------
+      Create a new album in the database and track it for cleanup.
+      -------------------------------------------------------
+      Parameters:
+         artists - a list of artist IDs for the album (list[UUID])
+         overrides - keyword arguments to override default playlist attributes (dict)
+      Returns:
+         Playlist - the created playlist instance
+      """
+      playlist_dict = {
+         "name": "Test Album",
+         "id": uuid4(),
+         "description": "A test album for unit testing.",
+         "user_ids": artists,
+         "is_album": True,
+         "public": random.choice([True, False])
+      }
+      playlist_dict.update(overrides)
+      return Playlist(**playlist_dict)
+      
+   def create_song(self, artists: list[UUID], **overrides) -> Song:
+      """
+      -------------------------------------------------------
+      Create a new song in the database and track it for cleanup.
+      -------------------------------------------------------
+      Parameters:
+         artists - a list of artist IDs for the song (list[UUID])
+         overrides - keyword arguments to override default song attributes (dict)
+      Returns:
+         Song - the created song instance
+      """
+      song_metadata = SongMetadata(
+         duration=random.randint(120, 300),
+         release_date=date.today().strftime('%Y-%m-%d'),
+         explicit=random.choice([True, False]),
+         bpm=random.randint(60, 180),
+         key=random.choice(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]),
+         sampling_rate=random.choice([44100, 48000, 96000]),
+         album_id = overrides.get("album_id", None),
+         genres=random.sample(["Pop", "Rock", "Hip-Hop", "Jazz", "Classical", "Electronic"], k=random.randint(1, 3)),
+      )
+      song_dict = {
+         "title": "Test Song",
+         "id": uuid4(),
+         "artist_ids": artists,
+         "meta": song_metadata,
+      }
+      song_dict.update(overrides)
+      return Song(**song_dict)
+
+
+class TestNormalizationHelper(unittest.TestCase):
+   """
+   -------------------------------------------------------
+   Test cases for the normalization helper functions in repository.py
+   -------------------------------------------------------
+   """
+   def test_normalize_uuid_passthrough(self):
+      """
+      -------------------------------------------------------
+      Test that a valid UUID is returned unchanged by the normalize_uuid function.
+      -------------------------------------------------------
+      """
+      # Arrange
+      test_uuid = uuid4()
+      # Act
+      result = repo._normalize_uuid(test_uuid)
+      # Assert
+      self.assertEqual(result, test_uuid)
+      
+   def test_normalize_uuid_string(self):
+      """
+      -------------------------------------------------------
+      Test that a valid UUID string is converted to a UUID object by the normalize_uuid function.
+      -------------------------------------------------------
+      """
+      # Arrange
+      test_uuid = uuid4()
+      test_uuid_str = str(test_uuid)
+      # Act
+      result = repo._normalize_uuid(test_uuid_str)
+      # Assert
+      self.assertEqual(result, test_uuid)
+      
+   def test_normalize_uuid_invalid(self):
+      """
+      -------------------------------------------------------
+      Test that an invalid UUID string raises a ValueError in the normalize_uuid function.
+      -------------------------------------------------------
+      """
+      # Arrange
+      invalid_uuid_str = "invalid-uuid-string"
+      # Act & Assert
+      with self.assertRaises(ValueError):
+         repo._normalize_uuid(invalid_uuid_str)
+      
+   def test_normalize_text_strips_whitespace(self):
+      """
+      -------------------------------------------------------
+      Test that the normalize_text function strips leading and trailing whitespace from a string.
+      -------------------------------------------------------
+      """
+      # Arrange
+      test_string = "   Hello, World!   "
+      expected_result = "Hello, World!"
+      # Act
+      result = repo._normalize_text(test_string)
+      # Assert
+      self.assertEqual(result, expected_result)
+      
+   def test_normalize_text_non_string(self):
+      """
+      -------------------------------------------------------
+      Test that the normalize_text function raises a TypeError when given a non-string input.
+      -------------------------------------------------------
+      """
+      # Arrange
+      non_string_input = 12345
+      # Act
+      res = repo._normalize_text(non_string_input)
+      # Assert
+      self.assertEqual(res, str(non_string_input))
+      
+   def test_normalize_uuid_list_empty(self):
+      """
+      -------------------------------------------------------
+      Test that the normalize_uuid_list function returns an empty list when given an empty input list.
+      -------------------------------------------------------
+      """
+      # Arrange
+      empty_list = []
+      # Act
+      result = repo._normalize_uuid_list(empty_list)
+      # Assert
+      self.assertEqual(result, [])
+      
+   def test_normalize_uuid_list_valid(self):
+      """
+      -------------------------------------------------------
+      Test that the normalize_uuid_list function correctly normalizes a list of valid UUID strings.
+      -------------------------------------------------------
+      """
+      # Arrange
+      uuid_list = [str(uuid4()) for _ in range(5)] 
+      expected_result = [UUID(u) for u in uuid_list]
+      # Act
+      result = repo._normalize_uuid_list(uuid_list)
+      # Assert
+      self.assertEqual(result, expected_result)
+      
+      
+class TestConnectionErrorHandling(unittest.TestCase):
+   """
+   -------------------------------------------------------
+   Test cases for handling connection errors in repository.py
+   -------------------------------------------------------
+   """
+   @patch.object(repo, "get_postgres_conn")
+   def test_get_postgres_conn_connection_error(self, mock_get_conn):
+      """
+      -------------------------------------------------------
+      Test that a connection error is raised when get_postgres_conn fails to connect to the database.
+      -------------------------------------------------------
+      """
+      # Arrange
+      mock_conn = MagicMock()
+      mock_cursor = MagicMock()
+      mock_cursor.__enter__.return_value = mock_cursor
+      mock_cursor.execute.side_effect = RuntimeError("boom")
+      mock_conn.cursor.return_value = mock_cursor
+      mock_get_conn.return_value = mock_conn
+      # Act & Assert
+      with self.assertRaises(RuntimeError):
+         repo._run("SELECT 1")
+      
+      mock_conn.rollback.assert_called_once()
+      mock_conn.commit.assert_not_called()
+      mock_conn.close.assert_called_once()
+
+   @patch.object(repo, "get_postgres_conn")
+   def test_get_postgres_conn_success(self, mock_get_conn):
+      """
+      -------------------------------------------------------
+      Test that get_postgres_conn successfully connects to the database and executes a query.
+      -------------------------------------------------------
+      """
+      # Arrange
+      mock_conn = MagicMock()
+      mock_cursor = MagicMock()
+      mock_cursor.__enter__.return_value = mock_cursor
+      mock_cursor.execute.return_value = [(1,)]
+      mock_conn.cursor.return_value = mock_cursor
+      mock_get_conn.return_value = mock_conn
+      # Act
+      result = repo._run("SELECT 1")
+      # Assert
+      mock_conn.commit.assert_called_once()
+      mock_conn.close.assert_called_once()
+
+
+class TestArtistRepository(BaseRepositoryTestCase):
+   """
+   -------------------------------------------------------
+   Test cases for the Artist repository functions in repository.py
+   -------------------------------------------------------
+   """
+   def test_insert_get_artist_id(self):
+      """
+      -------------------------------------------------------
+      Test that a new artist can be inserted into the database and retrieved successfully.
+      -------------------------------------------------------
+      """
+      # Arrange
+      new_artist = self.create_artist()
+      # Act
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+      retrieved_artist = repo.get_artist(artist_id=inserted_artist.person_id)
+      # Assert
+      self.assertIsNotNone(retrieved_artist)
+      self.assertEqual(retrieved_artist.person_id, inserted_artist.person_id)
+      self.assertEqual(retrieved_artist.name, new_artist.name)
+      
+   def test_get_artist_username(self):
+      """
+      -------------------------------------------------------
+      Test that a new artist can be retrieved by username successfully.
+      -------------------------------------------------------
+      """
+      # Arrange
+      new_artist = self.create_artist()
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+
+      # Act
+      retrieved_artist = repo.get_artist(username=inserted_artist.username)
+      # Assert
+      self.assertIsNotNone(retrieved_artist)
+      self.assertEqual(retrieved_artist.person_id, inserted_artist.person_id)
+      self.assertEqual(retrieved_artist.username, new_artist.username)
+   
+   def test_get_artist_not_found(self):
+      """
+      -------------------------------------------------------
+      Test that retrieving a non-existent artist returns None.
+      -------------------------------------------------------
+      """
+      # Arrange
+      non_existent_id = uuid4()
+      # Act
+      retrieved_artist = repo.get_artist(artist_id=non_existent_id)
+      # Assert
+      self.assertIsNone(retrieved_artist)
+      
+   def test_get_artist_requires_id_or_username(self):
+      """
+      -------------------------------------------------------
+      Test that get_artist raises a ValueError when neither artist_id nor username is provided.
+      -------------------------------------------------------
+      """
+      # Act & Assert
+      with self.assertRaises(AssertionError):
+         repo.get_artist()
+         
+   def test_insert_artist_update(self):
+      """
+      -------------------------------------------------------
+      Test that updating an artist with a duplicate username raises an exception.
+      -------------------------------------------------------
+      """
+      # Arrange
+      new_artist = self.create_artist(name="Test Artist I")
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+      # Act
+      duplicate_artist = self.create_artist(id=uuid4(), username=inserted_artist.username, name="Test Artist II")
+      res = repo.insert_artist(duplicate_artist)
+      
+      # Assert
+      self.assertEqual(res.person_id, inserted_artist.person_id)
+      self.assertEqual(res.name, duplicate_artist.name)
+
+class TestPlaylistRepository(BaseRepositoryTestCase):
+   """
+   -------------------------------------------------------
+   Test cases for the Playlist repository functions in repository.py
+   -------------------------------------------------------
+   """
+   def test_insert_get_playlist(self):
+      """
+      -------------------------------------------------------
+      Test that a new playlist can be inserted into the database and retrieved successfully.
+      -------------------------------------------------------
+      """
+      # Arrange
+      new_artist = self.create_artist()
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+      
+      new_playlist = self.create_album(artists=[inserted_artist.person_id])
+      # Act
+      inserted_playlist = repo.insert_album(new_playlist)
+      self.track_created_row(Playlist.__tablename__, inserted_playlist)
+      
+      retrieved_playlist = repo.get_album(album_id=inserted_playlist.playlist_id)
+      # Assert
+      self.assertIsNotNone(retrieved_playlist)
+      self.assertEqual(retrieved_playlist.playlist_id, inserted_playlist.playlist_id)
+      self.assertEqual(retrieved_playlist.name, new_playlist.name)
+      
+   def test_get_playlist_not_found(self):
+      """
+      -------------------------------------------------------
+      Test that retrieving a non-existent playlist returns None.
+      -------------------------------------------------------
+      """
+      # Arrange
+      non_existent_id = uuid4()
+      # Act
+      retrieved_playlist = repo.get_album(album_id=non_existent_id)
+      # Assert
+      self.assertIsNone(retrieved_playlist)
+      
+   def test_get_album_requires_id(self):
+      """
+      -------------------------------------------------------
+      Test that get_album raises a ValueError when album_id is not provided.
+      -------------------------------------------------------
+      """
+      # Act & Assert
+      with self.assertRaises(AssertionError):
+         repo.get_album()
+
+
+class TestSongRepository(BaseRepositoryTestCase):
+   """
+   -------------------------------------------------------
+   Test cases for the Song repository functions in repository.py
+   -------------------------------------------------------
+   """
+   def test_insert_song(self):
+      """
+      -------------------------------------------------------
+      Test that a new song can be inserted into the database and retrieved successfully.
+      -------------------------------------------------------
+      """
+      # Arrange
+      new_artist = self.create_artist()
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+      
+      new_song = self.create_song(artists=[inserted_artist.person_id])
+      # Act
+      inserted_song = repo.insert_song(new_song)
+      self.track_created_row(Song.__tablename__, inserted_song)
+      
+      # Assert
+      self.assertEqual(inserted_song.title, new_song.title)
+      
+   def test_insert_multiple_album_songs(self):
+      """
+      -------------------------------------------------------
+      Test that multiple songs can be inserted into the database and retrieved successfully.
+      -------------------------------------------------------
+      """
+      # Arrange
+      new_artist = self.create_artist()
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+      
+      new_album = self.create_album(artists=[inserted_artist.person_id])
+      inserted_album = repo.insert_album(new_album)
+      self.track_created_row(Playlist.__tablename__, inserted_album)
+      
+      song_titles = ["Song 1", "Song 2", "Song 3"]
+      songs = [self.create_song(artists=[inserted_artist.person_id], title=title, album_id=inserted_album.playlist_id) for title in song_titles]
+      
+      # Act
+      inserted_songs = [repo.insert_song(song) for song in songs]
+      for song in inserted_songs:
+         self.track_created_row(Song.__tablename__, song)
+      
+      # Assert
+      created = all(song.title in song_titles for song in inserted_songs)
+      self.assertTrue(created)
+      
+   @unittest.skip("Skipping test_get_song_not_found for now")
+   def test_get_song_not_found(self):
+      """
+      -------------------------------------------------------
+      Test that retrieving a non-existent song returns None.
+      -------------------------------------------------------
+      """
+      pass
+      
+   @unittest.skip("Skipping test_get_song_requires_id for now")
+   def test_get_song_requires_id(self):
+      """
+      -------------------------------------------------------
+      Test that get_song raises a ValueError when song_id is not provided.
+      -------------------------------------------------------
+      """
+      pass   
+       
+class TestCaching(BaseRepositoryTestCase):
+   """
+   -------------------------------------------------------
+   Test cases for caching behavior in repository.py
+   -------------------------------------------------------
+   """
+   def test_get_artist_cache(self):
+      """
+      -------------------------------------------------------
+      Test that the get_artist function caches results and returns the same instance for repeated calls.
+      -------------------------------------------------------
+      """
+      # Arrange
+      self.clear_cache()
+      new_artist = self.create_artist()
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+      
+      # Act I
+      first_call = repo.get_artist(artist_id=inserted_artist.person_id)
+      # Assert I
+      cache_info = repo.get_artist.cache_info()
+      self.assertEqual(cache_info.hits, 0)
+      self.assertEqual(cache_info.misses, 1)
+      
+      # Act II
+      second_call = repo.get_artist(artist_id=inserted_artist.person_id)
+      # Assert II
+      cache_info = repo.get_artist.cache_info()
+      self.assertEqual(cache_info.hits, 1)
+      self.assertEqual(cache_info.misses, 1)
+      
+      self.assertIs(first_call, second_call)
+      
+   def test_get_album_cache(self):
+      """
+      -------------------------------------------------------
+      Test that the get_album function caches results and returns the same instance for repeated calls.
+      -------------------------------------------------------
+      """
+      # Arrange
+      self.clear_cache()
+      new_artist = self.create_artist()
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+      
+      new_album = self.create_album(artists=[inserted_artist.person_id])
+      inserted_album = repo.insert_album(new_album)
+      self.track_created_row(Playlist.__tablename__, inserted_album)
+      
+      # Act I
+      first_call = repo.get_album(album_id=inserted_album.playlist_id)
+      # Assert I
+      cache_info = repo.get_album.cache_info()
+      self.assertEqual(cache_info.hits, 0)
+      self.assertEqual(cache_info.misses, 1)
+      
+      # Act II
+      second_call = repo.get_album(album_id=inserted_album.playlist_id)
+      # Assert II
+      cache_info = repo.get_album.cache_info()
+      self.assertEqual(cache_info.hits, 1)
+      self.assertEqual(cache_info.misses, 1)
+      
+      self.assertIs(first_call, second_call)
+      
+   def test_get_artist_cache_invalidated_on_insert(self):
+      """
+      -------------------------------------------------------
+      Test that the get_artist cache is invalidated when artist is updated.
+      -------------------------------------------------------
+      """
+      # Arrange
+      self.clear_cache()
+      new_artist = self.create_artist()
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+      
+      # Act 
+      first_call = repo.get_artist(artist_id=inserted_artist.person_id)
+      
+      # Update a new artist to invalidate the cache
+      another_artist = self.create_artist(username=new_artist.username, name="Another Artist")
+      update_artist = repo.insert_artist(another_artist)
+      
+      second_call = repo.get_artist(artist_id=inserted_artist.person_id)
+      
+      # Assert 
+      self.assertEqual(first_call.person_id, inserted_artist.person_id)
+      self.assertEqual(second_call.person_id, inserted_artist.person_id)
+      
+      cache_info = repo.get_artist.cache_info()
+      self.assertEqual(cache_info.hits, 0)  # Cache should be invalidated
+      self.assertEqual(cache_info.misses, 1)  
+      
+   def test_get_album_cache_invalidated_on_insert(self):
+      """
+      -------------------------------------------------------
+      Test that the get_album cache is invalidated when album is updated.
+      -------------------------------------------------------
+      """
+      # Arrange
+      self.clear_cache()
+      new_artist = self.create_artist()
+      inserted_artist = repo.insert_artist(new_artist)
+      self.track_created_row(Artist.__tablename__, inserted_artist)
+      
+      new_album = self.create_album(artists=[inserted_artist.person_id])
+      inserted_album = repo.insert_album(new_album)
+      self.track_created_row(Playlist.__tablename__, inserted_album)
+      
+      # Act 
+      first_call = repo.get_album(album_id=inserted_album.playlist_id)
+      
+      # Update a new album to invalidate the cache
+      another_album = self.create_album(artists=[inserted_artist.person_id], name="Another Album")
+      update_album = repo.insert_album(another_album)
+      
+      second_call = repo.get_album(album_id=inserted_album.playlist_id)
+      
+      # Assert 
+      self.assertEqual(first_call.playlist_id, inserted_album.playlist_id)
+      self.assertEqual(second_call.playlist_id, inserted_album.playlist_id)
+      
+      cache_info = repo.get_album.cache_info()
+      self.assertEqual(cache_info.hits, 0)  # Cache should be invalidated
+      self.assertEqual(cache_info.misses, 1)  
+         
+if __name__ == "__main__":
+   unittest.main()

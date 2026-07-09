@@ -1,0 +1,391 @@
+"""
+-------------------------------------------------------
+PostgreSQL repository helpers for music catalog data
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+-------------------------------------------------------
+"""
+
+# Imports
+from __future__ import annotations
+from pydantic import BaseModel
+from sqlmodel import SQLModel
+from functools import lru_cache
+from typing import Any, Mapping, Optional
+from uuid import UUID
+from psycopg2.extras import Json, RealDictCursor, register_uuid
+from .conn import get_postgres_conn, get_postgres_engine
+from .schema import Artist, Song, Playlist
+from app.utils.logger import get_logger
+
+# Constants
+logger = get_logger(__name__, "info")
+register_uuid()
+POST_DB = "music_catalog"
+
+
+def _normalize_uuid(value: Any) -> UUID:
+    """
+    -------------------------------------------------------
+    Normalizes a value to a UUID object.
+    -------------------------------------------------------
+    Parameters:
+        value - The value to normalize (Any)
+    Returns:
+        uuid - The normalized UUID object (UUID)
+    -------------------------------------------------------
+    """
+    return value if isinstance(value, UUID) else UUID(str(value))
+
+
+def _normalize_text(value: Any) -> str:
+    """
+    -------------------------------------------------------
+    Normalizes a value to a string.
+    -------------------------------------------------------
+    Parameters:
+        value - The value to normalize (Any)
+    Returns:
+        text - The normalized string (str)
+    -------------------------------------------------------
+    """
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _normalize_uuid_list(values: Any) -> list[UUID]:
+    """
+    -------------------------------------------------------
+    Normalizes a list of values to a list of UUID objects.
+    -------------------------------------------------------
+    Parameters:
+        values - The list of values to normalize (Any)
+    Returns:
+        uuids - The normalized list of UUID objects (list[UUID])
+    -------------------------------------------------------
+    """
+    if not values:
+        return []
+    return [_normalize_uuid(value) for value in values]
+
+
+def _run(query: str, params: Optional[Mapping[str, Any]] = None) -> None:
+    """
+    -------------------------------------------------------
+    Executes a query without returning any results.
+    -------------------------------------------------------
+    Parameters:
+        query - The SQL query to execute (str)
+        params - The parameters for the SQL query (Mapping[str, Any], optional)
+    -------------------------------------------------------
+    """
+    conn = get_postgres_conn(POST_DB)
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(query, params)
+        conn.commit()
+    except Exception as e:
+        logger.error(f"Error executing query: {e}")
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _upsert_one(
+    query: str, params: Optional[Mapping[str, Any]] = None
+) -> Optional[dict[str, Any]]:
+    """
+    -------------------------------------------------------
+    Upserts a single row into the database.
+    -------------------------------------------------------
+    Parameters:
+       query - The SQL query to execute (str)
+       params - The parameters for the SQL query (Mapping[str, Any], optional)
+    Returns:
+       row - The updated or inserted row (dict[str, Any])
+    -------------------------------------------------------
+    """
+    conn = get_postgres_conn(POST_DB)
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+            cursor.execute(query, params)
+            row = cursor.fetchone()
+            conn.commit()
+            return dict(row) if row else {}
+    except Exception as e:
+        logger.error(f"Error executing query: {e}")
+        conn.rollback()
+        raise 
+    finally:
+        conn.close()
+
+
+def _fetch_one(
+    query: str, params: Optional[Mapping[str, Any]] = None
+) -> dict[str, Any]:
+    """
+    -------------------------------------------------------
+    Fetches a single row from the database.
+    -------------------------------------------------------
+    Parameters:
+       query - The SQL query to execute (str)
+       params - The parameters for the SQL query (Mapping[str, Any], optional)
+    Returns:
+       row - The fetched row (dict[str, Any])
+    -------------------------------------------------------
+    """
+    conn = get_postgres_conn(POST_DB)
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+            cursor.execute(query, params)
+            row = cursor.fetchone()
+            conn.commit()
+            return dict(row) if row else {}
+    except Exception as e:
+        logger.error(f"Error executing query: {e}")
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def ensure_table_exists(model: BaseModel) -> None:
+    """
+    -------------------------------------------------------
+    Ensures that the table for the given model exists in the database.
+    -------------------------------------------------------
+    Parameters:
+       model - The SQLAlchemy model for which to ensure table existence (BaseModel)
+    -------------------------------------------------------
+    """
+    logger.info(f"Validating table for model {model.__name__} exists in the database.")
+    SQLModel.metadata.create_all(
+        get_postgres_engine(POST_DB), tables=[model.__table__], checkfirst=True
+    )
+
+
+@lru_cache(maxsize=512)
+def get_artist(
+    *, username: Optional[str] = None, artist_id: Optional[UUID] = None
+) -> Optional[Artist]:
+    """
+    -------------------------------------------------------
+    Fetches an artist from the database by username or ID.
+    -------------------------------------------------------
+    Parameters:
+       username - The username of the artist to fetch (str, optional)
+       artist_id - The ID of the artist to fetch (UUID, optional)
+    Returns:
+       artist - The fetched artist (Artist)
+    -------------------------------------------------------
+    """
+    assert username or artist_id, "Either username or artist_id must be provided"
+    if (username is None) == (artist_id is None):
+        raise ValueError("Provide either username or artist_id, not both.")
+    
+    if username:
+        username = _normalize_text(username)
+        query = "SELECT * FROM artists WHERE username = %(username)s"
+        params = {"username": username}
+    else:
+        artist_id = _normalize_uuid(artist_id)
+        query = "SELECT * FROM artists WHERE person_id = %(artist_id)s"
+        params = {"artist_id": artist_id}
+    logger.debug(f"Fetching artist with query: {query} and params: {params}")
+    row = _fetch_one(query, params)
+    return Artist(**row) if row else None
+
+
+@lru_cache(maxsize=512)
+def get_album(
+    *, album_id: Optional[UUID] = None, name: Optional[str] = None
+) -> Optional[Playlist]:
+    """
+    -------------------------------------------------------
+    Fetches an album from the database by ID or name.
+    -------------------------------------------------------
+    Parameters:
+       album_id - The ID of the album to fetch (UUID, optional)
+       name - The name of the album to fetch (str, optional)
+    Returns:
+       album - The fetched album (Playlist)
+    -------------------------------------------------------
+    """
+    assert album_id or name, "Either album_id or name must be provided"
+    if (album_id is None) == (name is None):
+        raise ValueError("Provide either album_id or name, not both.")
+    
+    if album_id:
+        album_id = _normalize_uuid(album_id)
+        query = "SELECT * FROM playlists WHERE playlist_id = %(album_id)s AND is_album = TRUE"
+        params = {"album_id": album_id}
+    else:
+        name = _normalize_text(name)
+        query = "SELECT * FROM playlists WHERE name = %(name)s AND is_album = TRUE"
+        params = {"name": name}
+    logger.debug(f"Fetching album with query: {query} and params: {params}")
+    row = _fetch_one(query, params)
+    return Playlist(**row) if row else None
+
+@lru_cache(maxsize=1024)
+def get_song(
+    *, song_id: Optional[UUID] = None, title: Optional[str] = None
+) -> Optional[Song]:
+    """
+    -------------------------------------------------------
+    Fetches a song from the database by ID or title.
+    -------------------------------------------------------
+    Parameters:
+       song_id - The ID of the song to fetch (UUID, optional)
+       title - The title of the song to fetch (str, optional)
+    Returns:
+       song - The fetched song (Song)
+    -------------------------------------------------------
+    """
+    assert song_id or title, "Either song_id or title must be provided"
+    if (song_id is None) == (title is None):
+        raise ValueError("Provide either song_id or title, not both.")
+
+    if song_id:
+        song_id = _normalize_uuid(song_id)
+        query = "SELECT * FROM songs WHERE song_id = %(song_id)s"
+        params = {"song_id": song_id}
+    else:
+        title = _normalize_text(title)
+        query = "SELECT * FROM songs WHERE title = %(title)s"
+        params = {"title": title}
+    logger.debug(f"Fetching song with query: {query} and params: {params}")
+    row = _fetch_one(query, params)
+    return Song(**row) if row else None
+
+
+def insert_artist(artist: Artist) -> Optional[Artist]:
+    """
+    -------------------------------------------------------
+    Inserts or updates an artist in the database.
+    -------------------------------------------------------
+    Parameters:
+       artist - The artist to insert or update (Artist)
+    Returns:
+       artist - The inserted or updated artist (Artist)
+    -------------------------------------------------------
+    """
+
+    artist_id = _normalize_uuid(artist.person_id)
+    username = _normalize_text(artist.username)
+    name = _normalize_text(artist.name)
+    is_band = bool(artist.is_band)
+
+    logger.info(f"Inserting/updating artist : {name}")
+    row = _upsert_one(
+        """
+        INSERT INTO artists (person_id, username, name, is_band, created_at, updated_at)
+        VALUES (%(person_id)s, %(username)s, %(name)s, %(is_band)s, NOW(), NOW())
+        ON CONFLICT (username) DO UPDATE SET
+            username = EXCLUDED.username,
+            name = EXCLUDED.name,
+            is_band = EXCLUDED.is_band,
+            updated_at = NOW()
+        RETURNING *
+        """,
+        {
+            "person_id": artist_id,
+            "username": username,
+            "name": name,
+            "is_band": is_band,
+        },
+    )
+    logger.info("Clearing cache for get_artist to ensure fresh data is fetched next time.")
+    get_artist.cache_clear()  # Clear the cache for get_artist to ensure fresh data is fetched next time
+    return Artist(**row) if row else None
+
+
+def insert_album(album: Playlist) -> Optional[Playlist]:
+    """
+    -------------------------------------------------------
+    Inserts or updates an album in the database.
+    -------------------------------------------------------
+    Parameters:
+       album - The album to insert or update (Playlist)
+    Returns:
+       album - The inserted or updated album (Playlist)
+    -------------------------------------------------------
+    """
+
+    album_id = _normalize_uuid(album.playlist_id)
+    name = _normalize_text(album.name)
+    description = _normalize_text(album.description) if album.description else None
+    user_ids = _normalize_uuid_list(album.user_ids)
+    is_album = True
+    public = True
+
+    logger.info(f"Inserting/updating album : {name}")
+    row = _upsert_one(
+        """
+        INSERT INTO playlists (playlist_id, name, description, user_ids, is_album, public, created_at, updated_at)
+        VALUES (%(playlist_id)s, %(name)s, %(description)s, %(user_ids)s, %(is_album)s, %(public)s, NOW(), NOW())
+        ON CONFLICT (playlist_id) DO UPDATE SET
+            name = EXCLUDED.name,
+            description = EXCLUDED.description,
+            user_ids = EXCLUDED.user_ids,
+            is_album = EXCLUDED.is_album,
+            public = EXCLUDED.public,
+            updated_at = NOW()
+        RETURNING *
+        """,
+        {
+            "playlist_id": album_id,
+            "name": name,
+            "description": description,
+            "user_ids": user_ids,
+            "is_album": is_album,
+            "public": public,
+        },
+    )
+    logger.info("Clearing cache for get_album to ensure fresh data is fetched next time.")
+    get_album.cache_clear()  # Clear the cache for get_album to ensure fresh data is fetched next time
+    return Playlist(**row) if row else None
+
+
+def insert_song(song: Song) -> Optional[Song]:
+    """
+    -------------------------------------------------------
+    Inserts or updates a song in the database.
+    -------------------------------------------------------
+    Parameters:
+       song - The song to insert or update (Song)
+    Returns:
+       song - The inserted or updated song (Song)
+    -------------------------------------------------------
+    """
+
+    song_id = _normalize_uuid(song.song_id)
+    title = _normalize_text(song.title)
+    artist_ids = _normalize_uuid_list(song.artist_ids)
+    metadata = Json(song.meta.model_dump()) if song.meta else None
+
+    logger.info(f"Inserting/updating song : {title}")
+    row = _upsert_one(
+        """
+        INSERT INTO songs (song_id, title, artist_ids, meta, created_at, updated_at)
+        VALUES (%(song_id)s, %(title)s, %(artist_ids)s, %(metadata)s, NOW(), NOW())
+        ON CONFLICT (song_id) DO UPDATE SET
+            title = EXCLUDED.title,
+            artist_ids = EXCLUDED.artist_ids,
+            meta = EXCLUDED.meta,
+            updated_at = NOW()
+        RETURNING *
+        """,
+        {
+            "song_id": song_id,
+            "title": title,
+            "artist_ids": artist_ids,
+            "metadata": metadata,
+        },
+    )
+    logger.info("Clearing cache for get_song to ensure fresh data is fetched next time.")
+    get_song.cache_clear()  # Clear the cache for get_song to ensure fresh data is
+    return Song(**row) if row else None

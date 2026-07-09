@@ -2,6 +2,20 @@
 
 ## Overview
 
+### Run python tests
+- Export env variables
+```bash
+export $(xargs < .env)
+```
+- Use the following command to run unit tests for adding 
+```bash
+python -m unittest discover -s app/test -v -p "test_pop_script.py"
+```
+- Ensure docker is running
+- Use the following command to run the integrations test with the database
+```bash
+python -m unittest discover -s app/test -v -p "test_db_repo.py"
+```
 
 ### Download Music/playlist from Youtube
 
