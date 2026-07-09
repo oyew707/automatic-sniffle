@@ -8,13 +8,16 @@ Email:   eo2233@nyu.edu
 """
 # Imports
 import os
-
+from uuid import UUID
+from app.db.repository import get_all_embeddings
 from app.utils.logger import get_logger
 import torch
+from torch.distributions import Gumbel
 import torchaudio
 from transformers import Pipeline, Wav2Vec2FeatureExtractor, AutoModel
 
 # Constants
+random_noise = Gumbel(torch.tensor(0.0), torch.tensor(1.0))
 logger = get_logger(__name__, "info")
 DTYPE = torch.float32
 DEVICE = torch.device(
@@ -129,3 +132,62 @@ def get_audio_embedding(audio_path: list[str]) -> list[torch.Tensor]:
     logger.debug(f"Generating audio embeddings for audio file: {audio_path}")
     embeddings = pipe(audio_path, return_tensors=True, batch_size=BATCH_SIZE)
     return list(embeddings)
+
+def content_based_recommendation(song_ids: list[str | UUID], top_k: int = 5, prev_sessions: list[str | UUID] = []) -> list[tuple[str, float]]:
+    """
+    -------------------------------------------------------
+    Generates content-based recommendations based on the audio embedding.
+    -------------------------------------------------------
+    Parameters:
+       song_ids - The IDs of the songs for which to generate recommendations (list[str] | list[UUID])
+       top_k - The number of recommendations to return (int, default: 5)
+       prev_sessions - The IDs of the songs from previous sessions (list[str | UUID], default: [])
+    Returns:
+         recommendations - The recommended songs and their similarity scores (list[tuple[str, float]])
+    -------------------------------------------------------
+    """
+    assert len(song_ids) > 0, "Please provide at least one song ID for recommendations"
+
+    # Get all song embeddings from the database
+    all_song_embeddings = get_all_embeddings()
+
+    # Generate the Key, Query and Value embeddings for the input song_ids
+    query_embeddings, query_ids = [], []
+    prev_embeddings, prev_ids = [], []
+    key_embeddings, value_ids = [], []
+    for embeding_dict in all_song_embeddings:
+        song_id = embeding_dict["song_id"]
+        embedding = embeding_dict["vector"]
+        if song_id in song_ids:
+            query_embeddings.append(embedding)
+            query_ids.append(song_id)
+        else:
+            key_embeddings.append(embedding)
+            value_ids.append(song_id)
+            # Check if the song_id is in the previous sessions and add it to the prev_embeddings and prev_ids lists
+            # It is also in value so it can be recommended again if it is similar to the query embeddings
+            if song_id in prev_sessions:
+                prev_embeddings.append(embedding)
+                prev_ids.append(song_id)
+
+    assert len(query_embeddings) > 0, "No embeddings found for the provided song IDs"
+    assert len(key_embeddings) > 0, "No embeddings found for other songs in the database"
+    query_embeddings = torch.stack(query_embeddings) * 0.8
+    if len(prev_embeddings) > 0:
+        prev_embeddings = torch.stack(prev_embeddings) * 0.2 
+        query_embeddings = torch.cat((query_embeddings, prev_embeddings), dim=0)
+    key_embeddings = torch.stack(key_embeddings)
+
+    # Compute Cross Attention Scores
+    with torch.no_grad():
+        attn = torch.matmul(query_embeddings, key_embeddings.T) / torch.sqrt(torch.tensor(query_embeddings.shape[-1], dtype=torch.float32))
+        attention_scores = attn.mean(dim=0)
+
+    # Add random noise to the attention scores to introduce stochasticity
+    new_attention_scores = torch.softmax(attention_scores, dim=-1) + random_noise.sample(attention_scores.shape).to(DEVICE)
+
+    # Compute the top_k recommendations based on the attention scores
+    top_k_scores, top_k_indices = torch.topk(new_attention_scores, k=min(top_k, len(value_ids)), dim=-1)
+    top_k_song_ids = [value_ids[i.item()] for i in top_k_indices]
+
+    return top_k_song_ids, top_k_scores.tolist()
