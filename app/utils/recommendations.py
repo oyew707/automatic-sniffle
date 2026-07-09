@@ -28,10 +28,7 @@ DEVICE = torch.device(
 logger.info(f"Using device: {DEVICE}")
 MERT_MODEL = "./app/models/audio_embedding/"
 BATCH_SIZE = 4
-processor = Wav2Vec2FeatureExtractor.from_pretrained(MERT_MODEL, local_files_only=True, trust_remote_code=True)
-# Load the Wav2Vec2 Model
-feature_extractor = AutoModel.from_pretrained(MERT_MODEL, local_files_only=True, trust_remote_code=True).to(DEVICE)
-feature_extractor.eval()  # Set the model to evaluation mode
+
 
 class MERTAudioEmbeddingPipeline(Pipeline):
     """
@@ -124,6 +121,11 @@ def get_audio_embedding(audio_path: list[str]) -> list[torch.Tensor]:
     assert all(
         os.path.exists(audio_path) for audio_path in audio_path
     ), f"One or more audio files do not exist"
+
+    processor = Wav2Vec2FeatureExtractor.from_pretrained(MERT_MODEL, local_files_only=True, trust_remote_code=True)
+    # Load the Wav2Vec2 Model
+    feature_extractor = AutoModel.from_pretrained(MERT_MODEL, local_files_only=True, trust_remote_code=True).to(DEVICE)
+    feature_extractor.eval()  # Set the model to evaluation mode
     pipe = MERTAudioEmbeddingPipeline(model=feature_extractor, feature_extractor=processor, device=DEVICE, dtype=DTYPE)
 
     logger.debug(f"Generating audio embeddings for audio file: {audio_path}")

@@ -23,21 +23,6 @@ DEVICE = torch.device(
 DTYPE = torch.float16 if DEVICE.type == "cuda" else torch.float32
 MODEL_PATH = "app/models/lyrics_scriber"
 BATCH_SIZE = 4
-preprocessor = AutoProcessor.from_pretrained(
-    MODEL_PATH, use_safetensors=True, local_files_only=True
-)
-model = AutoModelForSpeechSeq2Seq.from_pretrained(
-    MODEL_PATH, dtype=DTYPE, use_safetensors=True, local_files_only=True
-).to(DEVICE)
-logger.info(f"Using device: {DEVICE}")
-lyric_pipeline = pipeline(
-    task="automatic-speech-recognition",
-    model=model,
-    tokenizer=preprocessor.tokenizer,
-    feature_extractor=preprocessor.feature_extractor,
-    dtype=DTYPE,
-    device=0 if DEVICE.type == "cuda" else -1,
-)
 
 
 def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]:
@@ -59,6 +44,22 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
     assert all(
         os.path.exists(audio_file_path) for audio_file_path in audio_file_path
     ), f"One or more audio files do not exist"
+
+    preprocessor = AutoProcessor.from_pretrained(
+        MODEL_PATH, use_safetensors=True, local_files_only=True
+    )
+    model = AutoModelForSpeechSeq2Seq.from_pretrained(
+        MODEL_PATH, dtype=DTYPE, use_safetensors=True, local_files_only=True
+    ).to(DEVICE)
+    logger.info(f"Using device: {DEVICE}")
+    lyric_pipeline = pipeline(
+        task="automatic-speech-recognition",
+        model=model,
+        tokenizer=preprocessor.tokenizer,
+        feature_extractor=preprocessor.feature_extractor,
+        dtype=DTYPE,
+        device=0 if DEVICE.type == "cuda" else -1,
+    )
 
     logger.debug(f"Generating lyrics for audio files: {audio_file_path}")
     lyrics = lyric_pipeline(
