@@ -10,10 +10,14 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "music-metadata": "^11.13.0",
     "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "react-dom": "^19.2.7",
+    "react-h5-audio-player": "^3.10.2",
+    "trie-search": "^2.2.1"
   },
   "devDependencies": {
+    "@blocksquaredev/vite-plugin-node-polyfills": "^0.25.4",
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.13.2",
     "@types/react": "^19.2.17",
