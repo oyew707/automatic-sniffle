@@ -20,7 +20,7 @@ from transformers import Pipeline, Wav2Vec2FeatureExtractor, AutoModel
 # Constants
 random_noise = Gumbel(torch.tensor(0.0), torch.tensor(1.0))
 logger = get_logger(__name__, "info")
-DTYPE = torch.bfloat16
+DTYPE = torch.float32
 DEVICE = torch.device(
     "cuda"
     if torch.cuda.is_available()
@@ -95,8 +95,8 @@ class MERTAudioEmbeddingPipeline(Pipeline):
             model_outputs - model outputs (torch.Tensor)
         -------------------------------------------------------
         """
-
-        model_inputs = {k: v.to(self.device) for k, v in model_inputs.items()}
+        model_dtype = next(self.model.parameters()).dtype
+        model_inputs = {k: v.to(self.device).to(model_dtype) for k, v in model_inputs.items()}
 
         with torch.no_grad():
             model_outputs = self.model(**model_inputs, output_hidden_states=True)
@@ -215,7 +215,7 @@ def content_based_recommendation(
     # Compute Cross Attention Scores
     with torch.no_grad():
         attn = torch.matmul(query_embeddings, key_embeddings.T) / torch.sqrt(
-            torch.tensor(query_embeddings.shape[-1], dtype=torch.float32)
+            torch.tensor(query_embeddings.shape[-1], dtype=DTYPE)
         )
         attention_scores = attn.mean(dim=0)
 

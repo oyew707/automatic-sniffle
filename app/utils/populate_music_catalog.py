@@ -244,12 +244,11 @@ def populate_music_catalog():
     its = zip(audio_files, metadata_files, genres, lyrics[0], lyrics[1], audio_embeddings)
     
     for audio_file, metadata_file, genre, text_lyric, timestamped_lyric, audio_embedding in its:
-        logger.debug(f"Processing audio file: {audio_file}, metadata file: {metadata_file}, genre: {genre}")
+        logger.debug(f"Processing audio file: {audio_file}, genre: {genre}")
         res_metadata, audio_data = prep_catalog(folder_path, audio_file, metadata_file)
         res_metadata["genres"] = genre
         res_metadata["lyrics"] = {"text": text_lyric, "timestamped": timestamped_lyric}
         res_metadata["audio_embedding"] = audio_embedding.tolist() if audio_embedding is not None else None
-        logger.debug(f"Processed {audio_file} with metadata: {res_metadata}")
 
         # Upload the audio file to S3
         s3_client.put_object(

@@ -125,13 +125,14 @@ def get_s3_client() -> boto3.client:
 
     access_key = os.getenv("AWS_ACCESS_KEY_ID")
     secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+    region = os.getenv("AWS_DEFAULT_REGION")
 
     s3_client = boto3.client(
         "s3",
         endpoint_url="http://localhost:3900",
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
-        region_name="us-east-1",
+        region_name=region,
         config=Config(s3={"addressing_style": "path"}),
     )
     return s3_client
