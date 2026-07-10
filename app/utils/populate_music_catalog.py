@@ -129,7 +129,7 @@ def get_or_create_artists(artists):
                     is_band=False,
                 )
             )
-        artist_ids.append(artist.id)
+        artist_ids.append(artist.person_id)
     return artist_ids
 
 def get_or_create_album(album_name, artist_ids):
@@ -158,7 +158,7 @@ def get_or_create_album(album_name, artist_ids):
         )
     return album
          
-def get_or_create_song(res_metadata, artist_ids, album_id):
+def get_or_create_song(res_metadata, artist_ids, album_id, embedding=None):
     """
     -------------------------------------------------------
     Gets or creates a song in the database based on the provided metadata, artist IDs, and album ID
@@ -167,8 +167,9 @@ def get_or_create_song(res_metadata, artist_ids, album_id):
        res_metadata - metadata of the song (dict)
        artist_ids - list of unique identifiers for the artists (list of UUID)
        album_id - unique identifier for the album (UUID)
+       embedding - audio embedding of the song (list of float, optional)
     Returns:
-            song - Song object from the database (Song)
+       song - Song object from the database (Song)
     -------------------------------------------------------
     """
     song_metadata = SongMetadata(
@@ -182,7 +183,7 @@ def get_or_create_song(res_metadata, artist_ids, album_id):
         bpm=res_metadata["bpm"],
         key=res_metadata["key"],
         sampling_rate=res_metadata["sampling_rate"],
-        album=album_id,
+        album=str(album_id),
         genres=res_metadata.get("genres"),
         cover_art=res_metadata.get("cover_art"),
         lyrics=res_metadata.get("lyrics"),
@@ -195,7 +196,8 @@ def get_or_create_song(res_metadata, artist_ids, album_id):
             title=res_metadata["name"],
             artist_ids=artist_ids,
             meta=song_metadata,
-        )
+        ),
+        audio_embedding=embedding if embedding is not None else [0]*1024,
     )
     return song
 
@@ -264,7 +266,7 @@ def populate_music_catalog():
         album = get_or_create_album(res_metadata.get("album"), artist_ids) if res_metadata.get("album") else None
 
         # Create the SongMetadata object and insert the song into the database
-        song = get_or_create_song(res_metadata, artist_ids, album.id if album else None)
+        song = get_or_create_song(res_metadata, artist_ids, album.id if album else None, audio_embedding)
 
 def convert_duration_to_seconds(duration_str):
     """
