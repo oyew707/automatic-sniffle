@@ -22,3 +22,4 @@ nnAudio>=0.3.0
 moto>=5.2.2
 docker>=7.1.0
 mlx-whisper>=0.4.3
+faster-whisper>=0.3.0
