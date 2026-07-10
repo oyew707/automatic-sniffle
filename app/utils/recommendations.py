@@ -27,7 +27,7 @@ DEVICE = torch.device(
     else ("mps" if torch.backends.mps.is_available() else "cpu")
 )
 logger.info(f"Using device: {DEVICE}")
-MERT_MODEL = "./app/models/audio_embedding/"
+MERT_MODEL = "./app/models/audio_embedding_smaller/"
 BATCH_SIZE = 1
 
 

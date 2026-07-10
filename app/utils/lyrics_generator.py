@@ -63,7 +63,18 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
                 word_timestamps=True,
             )
             text.append(result["text"])
-            chunks.append(result["segments"])
+            file_chunks = []
+
+            for segment in result["segments"]:
+                file_chunks.append(
+                    {
+                        "id": segment.get("id"),
+                        "start": segment.get("start"),
+                        "end": segment.get("end"),
+                        "text": segment.get("text"),
+                    }
+                )
+            chunks.append(file_chunks)
         return text, chunks
     # Fallback to Faster Whisper if mlx-whisper is not available
     if WhisperModel is None:
@@ -85,24 +96,9 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
             file_chunks.append(
                 {
                     "id": segment.id,
-                    "seek": segment.seek,
                     "start": segment.start,
                     "end": segment.end,
                     "text": segment.text,
-                    "tokens": segment.tokens,
-                    "temperature": segment.temperature,
-                    "avg_logprob": segment.avg_logprob,
-                    "compression_ratio": segment.compression_ratio,
-                    "no_speech_prob": segment.no_speech_prob,
-                    "words": [
-                        {
-                            "word": w.word,
-                            "start": w.start,
-                            "end": w.end,
-                            "probability": w.probability,
-                        }
-                        for w in (segment.words or [])
-                    ],
                 }
             )
         text.append(file_text.strip())
