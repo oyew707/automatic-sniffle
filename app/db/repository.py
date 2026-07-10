@@ -522,7 +522,7 @@ def insert_song(song: Song, audio_embedding: list[float]) -> Optional[Song]:
     get_song.cache_clear()  # Clear the cache for get_song to ensure fresh data is
 
     # Store the audio embedding in a separate table for embeddings
-    logger.info(f"Storing audio embedding for song : {title}")
+    logger.info(f"Storing audio embedding for song : {title}, {song_id}")
     _upsert_one(
         """
         INSERT INTO embeddings (song_id, model, vector)
@@ -590,7 +590,15 @@ def get_song_audio_file(song_id: UUID) -> Optional[bytes]:
     try:
         s3_client = get_s3_client()
         song_id = _normalize_uuid(song_id)
-        response = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=f"{song_id}.mp3")
+        song = get_song(song_id=song_id)
+        if not song:
+            logger.error(f"Song with ID {song_id} not found in the database.")
+            return None
+        key = song.meta["object_file"]
+        if not key:
+            logger.error(f"Audio file for song {song_id} not found in S3 bucket.")
+            return None
+        response = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=key)
         audio_file = response['Body'].read() if response else None
         return audio_file
     except ClientError as e:
@@ -599,10 +607,10 @@ def get_song_audio_file(song_id: UUID) -> Optional[bytes]:
             return None
         else:
             logger.error(f"Error fetching audio file for song {song_id}: {e}")
-            raise
+            raise e
     except Exception as e:
         logger.error(f"Error fetching audio file for song {song_id}: {e}")
-        raise
+        raise e
     
 def get_all_songs_index() -> list[dict [str, Any]]:     
     """

@@ -36,7 +36,8 @@ class SongMetadata(BaseModel):
        genres - genres of the song (list of str)
        cover_art - cover art of the song (str)
        lyrics - lyrics [text and timestamped texts] of the song (dict)
-        description - description of the song (str)
+       description - description of the song (str)
+       object_file - object file key of the song in object storage (str)
     -------------------------------------------------------
     """
 
@@ -51,6 +52,7 @@ class SongMetadata(BaseModel):
     cover_art: Optional[str] = None
     lyrics: Optional[dict] = None
     description: Optional[str] = None
+    object_file: Optional[str] = None
 
     class Config:
         arbitrary_types_allowed = True

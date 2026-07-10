@@ -35,6 +35,7 @@ _PK_COLUMNS = {
     Artist.__tablename__: "person_id",
     Playlist.__tablename__: "playlist_id",
     Song.__tablename__: "song_id",
+    Embed.__tablename__: "song_id",
 }
 AUDIO_EMBEDDING_DIM = 128
 
@@ -292,6 +293,7 @@ class BaseRepositoryTestCase(unittest.TestCase):
                 ["Pop", "Rock", "Hip-Hop", "Jazz", "Classical", "Electronic"],
                 k=random.randint(1, 3),
             ),
+            object_file=f"{uuid4()}.flac"
         )
         song_dict = {
             "title": "Test Song",
@@ -539,6 +541,34 @@ class TestArtistRepository(BaseRepositoryTestCase):
         self.assertEqual(res.person_id, inserted_artist.person_id)
         self.assertEqual(res.name, duplicate_artist.name)
 
+    def test_get_artist_index(self):
+        """
+        -------------------------------------------------------
+        Test that the get_artist_index function retrieves a list of artists successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        new_artist1 = self.create_artist(name="Artist 1")
+        new_artist2 = self.create_artist(name="Artist 2")
+        inserted_artist1 = repo.insert_artist(new_artist1)
+        inserted_artist2 = repo.insert_artist(new_artist2)
+        self.track_created_row(Artist.__tablename__, inserted_artist1)
+        self.track_created_row(Artist.__tablename__, inserted_artist2)
+
+        # Act
+        retrieved_artists = repo.get_all_artists_index()
+
+        # Assert
+        retrieved_ids = [artist["person_id"] for artist in retrieved_artists]
+        self.assertIn(inserted_artist1.person_id, retrieved_ids)
+        self.assertIn(inserted_artist2.person_id, retrieved_ids)
+        self.assertTrue(
+            all(
+                "person_id" in artist and "name" in artist
+                for artist in retrieved_artists
+            )
+        )
+
 
 class TestPlaylistRepository(BaseRepositoryTestCase):
     """
@@ -592,6 +622,90 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         with self.assertRaises(AssertionError):
             repo.get_album()
 
+    def test_get_playlist_db(self):
+        """
+        -------------------------------------------------------
+        Test that the get_playlist_db function retrieves a playlist from the database successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        new_artist = self.create_artist()
+        inserted_artist = repo.insert_artist(new_artist)
+        self.track_created_row(Artist.__tablename__, inserted_artist)
+
+        new_playlist = self.create_album(artists=[inserted_artist.person_id])
+        inserted_playlist = repo.insert_album(new_playlist)
+        self.track_created_row(Playlist.__tablename__, inserted_playlist)
+
+        # Act
+        retrieved_playlist = repo.get_playlist_db(
+            playlist_id=inserted_playlist.playlist_id
+        )
+
+        # Assert
+        self.assertIsNotNone(retrieved_playlist)
+        self.assertEqual(retrieved_playlist.playlist_id, inserted_playlist.playlist_id)
+        self.assertEqual(retrieved_playlist.name, new_playlist.name)
+
+    def test_get_playlist_db_not_found(self):
+        """
+        -------------------------------------------------------
+        Test that retrieving a non-existent playlist from the database returns None.
+        -------------------------------------------------------
+        """
+        # Arrange
+        non_existent_id = uuid4()
+        # Act
+        retrieved_playlist = repo.get_playlist_db(playlist_id=non_existent_id)
+        # Assert
+        self.assertIsNone(retrieved_playlist)
+
+    def test_get_playlist_db_requires_id(self):
+        """
+        -------------------------------------------------------
+        Test that get_playlist_db raises a ValueError when playlist_id is not provided.
+        -------------------------------------------------------
+        """
+        # Act & Assert
+        with self.assertRaises(AssertionError):
+            repo.get_playlist_db()
+
+    def test_get_all_playlist_index(self):
+        """
+        -------------------------------------------------------
+        Test that the get_all_playlist_index function retrieves a list of playlists successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        new_artist = self.create_artist()
+        inserted_artist = repo.insert_artist(new_artist)
+        self.track_created_row(Artist.__tablename__, inserted_artist)
+
+        new_playlist1 = self.create_album(
+            artists=[inserted_artist.person_id], name="Playlist 1"
+        )
+        new_playlist2 = self.create_album(
+            artists=[inserted_artist.person_id], name="Playlist 2"
+        )
+        inserted_playlist1 = repo.insert_album(new_playlist1)
+        inserted_playlist2 = repo.insert_album(new_playlist2)
+        self.track_created_row(Playlist.__tablename__, inserted_playlist1)
+        self.track_created_row(Playlist.__tablename__, inserted_playlist2)
+
+        # Act
+        retrieved_playlists = repo.get_all_playlists_index()
+
+        # Assert
+        retrieved_ids = [playlist["playlist_id"] for playlist in retrieved_playlists]
+        self.assertIn(inserted_playlist1.playlist_id, retrieved_ids)
+        self.assertIn(inserted_playlist2.playlist_id, retrieved_ids)
+        self.assertTrue(
+            all(
+                "playlist_id" in playlist and "name" in playlist
+                for playlist in retrieved_playlists
+            )
+        )
+
 
 class TestSongRepository(BaseRepositoryTestCase):
     """
@@ -618,9 +732,21 @@ class TestSongRepository(BaseRepositoryTestCase):
             audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
         )
         self.track_created_row(Song.__tablename__, inserted_song)
+        self.track_created_row(Embed.__tablename__, inserted_song)  # Track embedding row for cleanup
 
         # Assert
+        all_embeddings = repo.get_all_embeddings()
+        song_embedding = next(
+            (
+                e
+                for e in all_embeddings
+                if str(e["song_id"]) == str(inserted_song.song_id)
+            ),
+            None,
+        )
         self.assertEqual(inserted_song.title, new_song.title)
+        # Assert that the embedding for the inserted song is not None
+        self.assertIsNotNone(song_embedding)
 
     def test_insert_multiple_album_songs(self):
         """
@@ -657,28 +783,34 @@ class TestSongRepository(BaseRepositoryTestCase):
         ]
         for song in inserted_songs:
             self.track_created_row(Song.__tablename__, song)
+            self.track_created_row(Embed.__tablename__, song)  # Track embedding row for cleanup
 
         # Assert
         created = all(song.title in song_titles for song in inserted_songs)
         self.assertTrue(created)
 
-    @unittest.skip("Skipping test_get_song_not_found for now")
     def test_get_song_not_found(self):
         """
         -------------------------------------------------------
         Test that retrieving a non-existent song returns None.
         -------------------------------------------------------
         """
-        pass
+        # Arrange
+        non_existent_id = uuid4()
+        # Act
+        retrieved_song = repo.get_song(song_id=non_existent_id)
+        # Assert
+        self.assertIsNone(retrieved_song)
 
-    @unittest.skip("Skipping test_get_song_requires_id for now")
     def test_get_song_requires_id(self):
         """
         -------------------------------------------------------
         Test that get_song raises a ValueError when song_id is not provided.
         -------------------------------------------------------
         """
-        pass
+        # Act & Assert
+        with self.assertRaises(AssertionError):
+            repo.get_song()
 
     def test_songs_in_album(self):
         """
@@ -714,12 +846,12 @@ class TestSongRepository(BaseRepositoryTestCase):
         ]
         for song in inserted_songs:
             self.track_created_row(Song.__tablename__, song)
+            self.track_created_row(Embed.__tablename__, song)  # Track embedding row for cleanup
 
         # Act
         retrieved_songs = repo.get_songs_by_album(album_id=inserted_album.playlist_id)
 
         # Assert
-        print(f"Retrieved songs: {str(retrieved_songs)}")
         retrieved_titles = [song.title for song in retrieved_songs]
         self.assertCountEqual(retrieved_titles, song_titles)
 
@@ -762,7 +894,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         ]
         for song in inserted_songs:
             self.track_created_row(Song.__tablename__, song)
-
+            self.track_created_row(Embed.__tablename__, song)  # Track embedding row for cleanup
         # Act
         retrieved_songs = repo.get_songs_by_artist(artist_id=inserted_artist.person_id)
 
@@ -812,12 +944,54 @@ class TestSongRepository(BaseRepositoryTestCase):
         ]
         for song in inserted_songs:
             self.track_created_row(Song.__tablename__, song)
+            self.track_created_row(Embed.__tablename__, song)  # Track embedding row for cleanup
 
         # Act
         embeddings = repo.get_all_embeddings()
 
         # Assert
-        self.assertTrue(len(embeddings) == len(inserted_songs))
+        embedding_song_ids = [str(e['song_id']) for e in embeddings]
+        self.assertTrue(all([str(e.song_id) in embedding_song_ids for e in inserted_songs]))
+
+    def get_all_songs_index(self):
+        """
+        -------------------------------------------------------
+        Test that the get_all_songs_index function retrieves a list of songs successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        new_artist = self.create_artist()
+        inserted_artist = repo.insert_artist(new_artist)
+        self.track_created_row(Artist.__tablename__, inserted_artist)
+
+        song_titles = ["Song 1", "Song 2", "Song 3"]
+        songs = [
+            self.create_song(artists=[inserted_artist.person_id], title=title)
+            for title in song_titles
+        ]
+
+        inserted_songs = [
+            repo.insert_song(
+                song,
+                audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
+            )
+            for song in songs
+        ]
+        for song in inserted_songs:
+            self.track_created_row(Song.__tablename__, song)
+            self.track_created_row(Embed.__tablename__, song)  # Track embedding row for cleanup
+        # Act
+        retrieved_songs = repo.get_all_songs_index()
+
+        # Assert
+        retrieved_titles = [song.title for song in retrieved_songs]
+        self.assertCountEqual(retrieved_titles, song_titles)
+        self.assertTrue(
+            all(
+                "song_id" in song and "title" in song and "artist_ids" in song
+                for song in retrieved_songs
+            )
+        )
 
 
 class TestCaching(BaseRepositoryTestCase):
@@ -953,6 +1127,94 @@ class TestCaching(BaseRepositoryTestCase):
         self.assertEqual(cache_info.hits, 0)  # Cache should be invalidated
         self.assertEqual(cache_info.misses, 1)
 
+class TestS3Interactions(BaseRepositoryTestCase):
+    """
+    -------------------------------------------------------
+    Test cases for S3 interactions in repository.py
+    -------------------------------------------------------
+    """
+
+    @patch("app.db.repository.get_s3_client")
+    def test_get_object_success(self, mock_get_s3):
+        """
+        -------------------------------------------------------
+        Test that the get_object function successfully retrieves an object from S3.
+        -------------------------------------------------------
+        """
+        # Arrange
+        mock_s3 = MagicMock()
+        mock_body = MagicMock()
+        mock_body.read.return_value = b"fake audio data stream"
+        mock_s3.get_object.return_value = {'Body': mock_body}
+        mock_get_s3.return_value = mock_s3
+        
+        new_artist = self.create_artist()
+        inserted_artist = repo.insert_artist(new_artist)
+        self.track_created_row(Artist.__tablename__, inserted_artist)
+
+        new_song = self.create_song(artists=[inserted_artist.person_id])
+        inserted_song = repo.insert_song(
+            new_song,
+            audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
+        )
+        self.track_created_row(Song.__tablename__, inserted_song)
+        self.track_created_row(Embed.__tablename__, inserted_song)
+        
+        # Act
+        result = repo.get_song_audio_file(song_id=inserted_song.song_id)
+
+        # Assert
+        self.assertEqual(result, b"fake audio data stream")
+        mock_s3.get_object.assert_called_once_with(
+            Bucket=repo.S3_BUCKET_NAME, 
+            Key=new_song.meta.object_file
+        )
+        
+    def test_get_object_song_not_found(self):
+        """
+        -------------------------------------------------------
+        Test that the get_object function returns None when the song is not found in the database.
+        -------------------------------------------------------
+        """
+        # Arrange
+        non_existent_song_id = uuid4()
+        
+        # Act
+        result = repo.get_song_audio_file(song_id=non_existent_song_id)
+
+        # Assert
+        self.assertIsNone(result)
+        
+    @patch("app.db.repository.get_s3_client")
+    def test_get_object_audio_file_error(self, mock_get_s3):
+        """
+        -------------------------------------------------------
+        Test that the get_object function handles errors when fetching the audio file from S3.
+        -------------------------------------------------------
+        """
+        # Arrange
+        mock_s3 = MagicMock()
+        mock_get_s3.return_value = mock_s3
+        error_response = {'Error': {'Code': 'AccessDenied'}}
+        mock_s3.get_object.side_effect = repo.ClientError(
+            error_response=error_response,
+            operation_name='GetObject'
+        )
+        
+        new_artist = self.create_artist()
+        inserted_artist = repo.insert_artist(new_artist)
+        self.track_created_row(Artist.__tablename__, inserted_artist)
+
+        new_song = self.create_song(artists=[inserted_artist.person_id])
+        inserted_song = repo.insert_song(
+            new_song,
+            audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
+        )
+        
+
+        # Act & Assert
+        with self.assertRaises(repo.ClientError):
+            repo.get_song_audio_file(song_id=inserted_song.song_id)
 
 if __name__ == "__main__":
     unittest.main()
