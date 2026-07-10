@@ -206,3 +206,26 @@ class Embed(SQLModel, table=True):
     )
     model: str = Field(..., index=True, primary_key=True)
     vector: list[float] = Field(..., sa_column=Column(ARRAY(Float)))
+
+class PlaylistSong(SQLModel, table=True):
+    """
+    -------------------------------------------------------
+    PlaylistSong model for the database
+    -------------------------------------------------------
+    Attributes:
+       playlist_id - unique identifier for the playlist (UUID)
+       song_id - unique identifier for the song (UUID)
+       added_at - timestamp when the song was added to the playlist (datetime)
+       position - position of the song in the playlist (int)
+    -------------------------------------------------------
+    """
+    __tablename__ = "playlist_songs"
+    __table_args__ = {"extend_existing": True}
+    playlist_id: uuid.UUID = Field(
+        ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
+    )
+    song_id: uuid.UUID = Field(
+        ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
+    )
+    added_at: datetime = Field(default_factory=datetime.now)
+    position: Optional[int] = Field(default=None)

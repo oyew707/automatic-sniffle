@@ -16,15 +16,16 @@ from functools import lru_cache
 from typing import Any, Mapping, Optional
 from uuid import UUID
 from psycopg2.extras import Json, RealDictCursor, register_uuid
-from .conn import get_postgres_conn, get_postgres_engine
+from .conn import get_postgres_conn, get_postgres_engine, get_s3_client
 from .schema import Artist, Song, Playlist
 from app.utils.logger import get_logger
+from botocore.exceptions import ClientError
 
 # Constants
 logger = get_logger(__name__, "info")
 register_uuid()
 POST_DB = os.getenv("POSTGRES_DB", "music_catalog")
-
+S3_BUCKET_NAME = "music-catalog"
 
 def _normalize_uuid(value: Any) -> UUID:
     """
@@ -259,6 +260,34 @@ def get_album(
     row = _fetch_one(query, params)
     return Playlist(**row) if row else None
 
+def get_playlist_db(playlist_id: UUID | None = None, playlist_name: str | None = None) -> Optional[Playlist]:
+    """
+    -------------------------------------------------------
+    Fetches a playlist from the database by ID.
+    -------------------------------------------------------
+    Parameters:
+       playlist_id - The ID of the playlist to fetch (UUID)
+       playlist_name - The name of the playlist to fetch (str)
+    Returns:
+       playlist - The fetched playlist (Playlist)
+    -------------------------------------------------------
+    """
+    assert playlist_id or playlist_name, "Either playlist_id or playlist_name must be provided"
+    if (playlist_id is None) == (playlist_name is None):
+        raise ValueError("Provide either playlist_id or playlist_name, not both.")
+
+    if playlist_id:
+        playlist_id = _normalize_uuid(playlist_id)
+        query = "SELECT * FROM playlists WHERE playlist_id = %(playlist_id)s"
+        params = {"playlist_id": playlist_id}
+    else:
+        playlist_name = _normalize_text(playlist_name)
+        query = "SELECT * FROM playlists WHERE name = %(playlist_name)s"
+        params = {"playlist_name": playlist_name}
+    logger.debug(f"Fetching playlist with query: {query} and params: {params}")
+    row = _fetch_one(query, params)
+    return Playlist(**row) if row else None
+
 @lru_cache(maxsize=1024)
 def get_song(
     *, song_id: Optional[UUID] = None, title: Optional[str] = None
@@ -304,6 +333,7 @@ def get_all_embeddings() -> list[dict[str, Any]]:
     rows = _fetch_all(query)
     return rows if rows else []
 
+@lru_cache(maxsize=1024)
 def get_songs_by_artist(artist_id: UUID | None = None, user_name: str | None = None) -> list[Song]:
     """
     -------------------------------------------------------
@@ -332,7 +362,7 @@ def get_songs_by_artist(artist_id: UUID | None = None, user_name: str | None = N
     rows = _fetch_all(query, params)
     return [Song(**row) for row in rows] if rows else []
 
-
+@lru_cache(maxsize=1024)
 def get_songs_by_album(album_id: UUID | None = None, album_name: str | None = None) -> list[Song]:
     """
     -------------------------------------------------------
@@ -507,3 +537,105 @@ def insert_song(song: Song, audio_embedding: list[float]) -> Optional[Song]:
         }
     )
     return Song(**row) if row else None
+
+
+def add_song_to_playlist(song_id: UUID, playlist_id: UUID, position: Optional[int] = None) -> bool:
+    """
+    -------------------------------------------------------
+    Adds a song to a playlist in the database.
+    -------------------------------------------------------
+    Parameters:
+       song_id - The ID of the song to add (UUID)
+       playlist_id - The ID of the playlist to add the song to (UUID)
+       position - The position of the song in the playlist (int, optional)
+    Returns:
+         success - True if the song was added successfully, False otherwise (bool)
+         
+    -------------------------------------------------------
+    """
+    # TODO: Revisit this Logic
+    song_id = _normalize_uuid(song_id)
+    playlist_id = _normalize_uuid(playlist_id)
+    position = position if position is not None else None
+
+    logger.info(f"Adding song {song_id} to playlist {playlist_id} at position {position}")
+    row = _upsert_one(
+        """
+        INSERT INTO playlist_songs (playlist_id, song_id, added_at, position)
+        VALUES (%(playlist_id)s, %(song_id)s, NOW(), %(position)s)
+        ON CONFLICT (playlist_id, song_id) DO UPDATE SET
+            added_at = NOW(),
+            position = EXCLUDED.position
+        RETURNING *
+        """,
+        {
+            "playlist_id": playlist_id,
+            "song_id": song_id,
+            "position": position,
+        },
+    )
+    return bool(row)
+
+def get_song_audio_file(song_id: UUID) -> Optional[bytes]:
+    """
+    -------------------------------------------------------
+    Fetches the audio file for a given song from the database.
+    -------------------------------------------------------
+    Parameters:
+       song_id - The ID of the song (UUID)
+    Returns:
+      audio_file - The audio file for the song (bytes, optional)
+    -------------------------------------------------------
+    """
+    try:
+        s3_client = get_s3_client()
+        song_id = _normalize_uuid(song_id)
+        response = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=f"{song_id}.mp3")
+        audio_file = response['Body'].read() if response else None
+        return audio_file
+    except ClientError as e:
+        if e.response['Error']['Code'] == 'NoSuchKey':
+            logger.error(f"Audio file for song {song_id} not found in S3 bucket.")
+            return None
+        else:
+            logger.error(f"Error fetching audio file for song {song_id}: {e}")
+            raise
+    except Exception as e:
+        logger.error(f"Error fetching audio file for song {song_id}: {e}")
+        raise
+    
+def get_all_songs_index() -> list[dict [str, Any]]:     
+    """
+    -------------------------------------------------------
+    Fetches all songs from the database.
+    -------------------------------------------------------
+    Returns:
+       songs - The fetched songs (list[Song])
+    -------------------------------------------------------
+    """
+    rows = _fetch_all("SELECT song_id, title, artist_ids FROM songs")
+    return rows if rows else []
+
+def get_all_artists_index() -> list[dict [str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches all artists from the database.
+    -------------------------------------------------------
+    Returns:
+       artists - The fetched artists (list[Artist])
+    -------------------------------------------------------
+    """
+    rows = _fetch_all("SELECT person_id, username, name FROM artists")
+    return rows if rows else []
+
+def get_all_playlists_index() -> list[dict [str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches all playlists from the database.
+    -------------------------------------------------------
+    Returns:
+       playlists - The fetched playlists (list[Playlist])
+    -------------------------------------------------------
+    """
+    rows = _fetch_all("SELECT playlist_id, name, description FROM playlists")
+    return rows if rows else []
