@@ -266,7 +266,7 @@ def populate_music_catalog():
         album = get_or_create_album(res_metadata.get("album"), artist_ids) if res_metadata.get("album") else None
 
         # Create the SongMetadata object and insert the song into the database
-        song = get_or_create_song(res_metadata, artist_ids, album.id if album else None, audio_embedding)
+        song = get_or_create_song(res_metadata, artist_ids, album.playlist_id if album else None, audio_embedding)
 
 def convert_duration_to_seconds(duration_str):
     """
