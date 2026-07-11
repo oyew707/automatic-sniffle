@@ -112,7 +112,11 @@ export function SongsTab() {
                 <div className="now-playing">
                     <div className="now-playing__header">
                         {coverUrl && (
-                            <img className="now-playing__cover" src={coverUrl} alt="" />
+                            <img
+                                className="now-playing__cover"
+                                src={coverUrl}
+                                alt={nowPlaying.title ? `${nowPlaying.title} cover art` : 'Album cover'}
+                            />
                         )}
                         <div>
                             <h2>{nowPlaying.title ?? 'Loading…'}</h2>

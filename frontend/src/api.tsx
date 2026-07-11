@@ -9,9 +9,7 @@
 
 // Imports
 import type { Artist, Song, Playlist, SongMetadata, SongIndexEntry, ArtistIndexEntry, PlaylistIndexEntry } from './types';
-
-// Constants
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+import { BASE_URL } from './env';
 
 /**
  * -------------------------------------------------------

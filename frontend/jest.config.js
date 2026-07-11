@@ -1,0 +1,16 @@
+import { createDefaultPreset } from "ts-jest";
+
+const tsJestTransformCfg = createDefaultPreset().transform;
+
+/** @type {import("jest").Config} **/
+export default {
+  testEnvironment: "jsdom", // Updated for React testing
+  setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
+  transform: {
+    ...tsJestTransformCfg,
+  },
+  moduleNameMapper: {
+    '^\\./env$': '<rootDir>/src/env.mock.ts',
+    '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
+  },
+};
