@@ -8,3 +8,5 @@ __pycache__
 venv/
 datastore/
 Music/
+node_modules/
+npm-debug.log*
