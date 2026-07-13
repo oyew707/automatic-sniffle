@@ -122,7 +122,7 @@ export function SongsTab() {
                             <h2>{nowPlaying.title ?? 'Loading…'}</h2>
                             {metadata ? (
                                 <p className="now-playing__tags">
-                                    {metadata.genres.join(', ')} · {metadata.explicit ? 'Explicit' : 'Clean'}
+                                    {metadata.genres ? metadata.genres.join(', ') : ''} · {metadata.explicit ? 'Explicit' : 'Clean'}
                                 </p>
                             ) : loadError ? (
                                 <p className="list-status list-status--error">{loadError}</p>

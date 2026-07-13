@@ -23,10 +23,12 @@ import os
 
 # Constants
 logger = get_logger(__name__, "info")
-MONGO_HOST = "localhost"
-MONGO_PORT = 27017
-POSTGRES_HOST = "localhost"
-POSTGRES_PORT = 5432
+MONGO_HOST = os.getenv("NOSQLDB_HOST", "localhost")
+MONGO_PORT = os.getenv("NOSQLDB_PORT", "27017")
+POSTGRES_HOST = os.getenv("RELDB_HOST", "localhost")
+POSTGRES_PORT = os.getenv("RELDB_PORT", "5432")
+OBJSTORE_HOST = os.getenv("OBJSTORE_HOST", "localhost")
+OBJSTORE_PORT = os.getenv("OBJSTORE_PORT", "3900")
 
 
 def get_mongo_conn(db: Optional[str] = None) -> MongoClient:
@@ -68,6 +70,7 @@ def get_postgres_conn(db: Optional[str] = "postgres") -> psycopg2.extensions.con
 
     assert username is not None, "Please set username to RELDB_USER env variable"
     assert password is not None, "Please set password to RELDB_PASS env variable"
+    logger.info(f"Connecting to PostgreSQL database '{db}' at {POSTGRES_HOST}:{POSTGRES_PORT} with user '{username}'.")
     return psycopg2.connect(
         host=POSTGRES_HOST,
         port=POSTGRES_PORT,
@@ -127,9 +130,13 @@ def get_s3_client() -> boto3.client:
     secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
     region = os.getenv("AWS_DEFAULT_REGION")
 
+    assert access_key is not None, "Please set access key to AWS_ACCESS_KEY_ID env variable"
+    assert secret_key is not None, "Please set secret key to AWS_SECRET_ACCESS_KEY env variable"
+    assert region is not None, "Please set region to AWS_DEFAULT_REGION env variable"
+
     s3_client = boto3.client(
         "s3",
-        endpoint_url="http://localhost:3900",
+        endpoint_url=f"http://{OBJSTORE_HOST}:{OBJSTORE_PORT}",
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
         region_name=region,

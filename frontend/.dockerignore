@@ -1,2 +1,12 @@
-node_modules/
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+.env*
+.git*
+venv/
+/datastore/*
+/Music/
+*node_modules/
 npm-debug.log*

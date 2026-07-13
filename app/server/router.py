@@ -87,8 +87,7 @@ def get_robots_txt():
             contents = fp.readlines()
     except Exception as e:
         logger.error(
-            "Error occurred while fetching robots.txt file",
-            extra={"error": str(e)},
+            f"Error occurred while fetching robots.txt file: {str(e)}",
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -127,8 +126,7 @@ def get_playlist_songs(playlist_id: str):
         raise http_exc
     except Exception as e:
         logger.error(
-            "Error occurred while fetching playlist songs",
-            extra={"error": str(e)},
+            f"Error occurred while fetching playlist songs: {str(e)}",
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -170,10 +168,7 @@ def get_artist_songs(artist_id: str):
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
-        logger.error(
-            "Error occurred while fetching artist songs",
-            extra={"error": str(e)},
-        )
+        logger.error(f"Error occurred while fetching artist songs: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching artist songs",
@@ -201,7 +196,7 @@ def get_song_metadata(song_id: str):
         logger.info(
             f"Fetching metadata for song with ID: {song_id}",
         )
-        res = get_song(song_id)
+        res = get_song(song_id=song_id)
         if res is None:
             logger.error(
                 f"Song with ID {song_id} not found",
@@ -212,16 +207,13 @@ def get_song_metadata(song_id: str):
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
-        logger.error(
-            "Error occurred while fetching song metadata",
-            extra={"error": str(e)},
-        )
+        logger.error(f"Error occurred while fetching song metadata: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching song metadata",
         )
 
-    return res.model_dump()
+    return res.meta
 
 
 @router.get(
@@ -255,10 +247,7 @@ def get_playlist_metadata(playlist_id: str):
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
-        logger.error(
-            "Error occurred while fetching playlist metadata",
-            extra={"error": str(e)},
-        )
+        logger.error(f"Error occurred while fetching playlist metadata: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching playlist metadata",
@@ -287,7 +276,7 @@ def get_artist_metadata(artist_id: str):
         logger.info(
             f"Fetching metadata for artist with ID: {artist_id}",
         )
-        res = get_artist(artist_id)
+        res = get_artist(artist_id=artist_id)
         if res is None:
             logger.error(
                 f"Artist with ID {artist_id} not found",
@@ -298,10 +287,7 @@ def get_artist_metadata(artist_id: str):
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
-        logger.error(
-            "Error occurred while fetching artist metadata",
-            extra={"error": str(e)},
-        )
+        logger.error(f"Error occurred while fetching artist metadata: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching artist metadata",
@@ -337,10 +323,7 @@ def get_song_file(song_id: str, response: Response):
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
-        logger.error(
-            "Error occurred while fetching song",
-            extra={"error": str(e)},
-        )
+        logger.error(f"Error occurred while fetching song: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching song",
@@ -352,7 +335,9 @@ def get_song_file(song_id: str, response: Response):
     return Response(
         content=audio_file,
         media_type="audio/flac",
-        content_disposition=f"attachment; filename={song_id}.flac",
+        headers={
+            "Content-Disposition": f"attachment; filename={song_id}.flac"
+        }
     )
 
 
@@ -371,8 +356,7 @@ def get_songs_index():
         return songs_index
     except Exception as e:
         logger.error(
-            "Error occurred while fetching songs index",
-            extra={"error": str(e)},
+            f"Error occurred while fetching songs index: {str(e)}",
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -397,8 +381,7 @@ def get_playlist_index():
         return playlists_index
     except Exception as e:
         logger.error(
-            "Error occurred while fetching playlists index",
-            extra={"error": str(e)},
+            f"Error occurred while fetching playlists index: {str(e)}",
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -422,8 +405,7 @@ def get_artist_index():
         return artists_index
     except Exception as e:
         logger.error(
-            "Error occurred while fetching artists index",
-            extra={"error": str(e)},
+            f"Error occurred while fetching artists index: {str(e)}",
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -455,10 +437,7 @@ def get_recommendations(
     try:
         song_ids, _ = content_based_recommendation(song_ids, top_k=num_recommendations)
     except Exception as e:
-        logger.error(
-            "Error occurred while generating recommendations",
-            extra={"error": str(e)},
-        )
+        logger.error(f"Error occurred while generating recommendations: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while generating recommendations",

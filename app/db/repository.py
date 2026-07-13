@@ -198,8 +198,7 @@ def ensure_table_exists(model: BaseModel) -> None:
 
 
 @lru_cache(maxsize=512)
-def get_artist(
-    *, username: Optional[str] = None, artist_id: Optional[UUID] = None
+def get_artist(username: Optional[str] = None, artist_id: Optional[UUID] = None
 ) -> Optional[Artist]:
     """
     -------------------------------------------------------
@@ -230,8 +229,7 @@ def get_artist(
 
 
 @lru_cache(maxsize=512)
-def get_album(
-    *, album_id: Optional[UUID] = None, name: Optional[str] = None
+def get_album(album_id: Optional[UUID] = None, name: Optional[str] = None
 ) -> Optional[Playlist]:
     """
     -------------------------------------------------------
@@ -289,8 +287,7 @@ def get_playlist_db(playlist_id: UUID | None = None, playlist_name: str | None =
     return Playlist(**row) if row else None
 
 @lru_cache(maxsize=1024)
-def get_song(
-    *, song_id: Optional[UUID] = None, title: Optional[str] = None
+def get_song(song_id: Optional[UUID|str] = None, title: Optional[str] = None
 ) -> Optional[Song]:
     """
     -------------------------------------------------------
@@ -621,7 +618,9 @@ def get_all_songs_index() -> list[dict [str, Any]]:
        songs - The fetched songs (list[Song])
     -------------------------------------------------------
     """
+    logger.info("Fetching all songs from the database.")
     rows = _fetch_all("SELECT song_id, title, artist_ids FROM songs")
+    logger.info(f"Fetched {len(rows)} songs from the database.")
     return rows if rows else []
 
 def get_all_artists_index() -> list[dict [str, Any]]:
