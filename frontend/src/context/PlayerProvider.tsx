@@ -79,7 +79,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             history,
             playSong: (song, source) => {
                 async function buildCatalogQueue(seedIds: string[]): Promise<Song[]> {
-                    const ids = await getRecommendations(seedIds);
+                    const res = await getRecommendations(seedIds);
+                    const ids = res.recommendations;
                     return ids.map((id) => songById.get(id)).filter((s): s is SongIndexEntry => Boolean(s));
                 }
                 if (nowPlaying) {

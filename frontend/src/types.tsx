@@ -54,4 +54,9 @@ export interface Artist {
   is_band: boolean;
 }
 
+export interface RecommendationResponse {
+  recommendations: string[];
+  algorithm: string;
+}
+
 export type TabKey = 'songs' | 'playlists' | 'artists';

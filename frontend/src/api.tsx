@@ -8,7 +8,7 @@
  */
 
 // Imports
-import type { Artist, Song, Playlist, SongMetadata, SongIndexEntry, ArtistIndexEntry, PlaylistIndexEntry } from './types';
+import type { Artist, Song, Playlist, SongMetadata, SongIndexEntry, ArtistIndexEntry, PlaylistIndexEntry, RecommendationResponse } from './types';
 import { BASE_URL } from './env';
 
 /**
@@ -72,7 +72,7 @@ export function streamUrl(songId: string): string {
  * @returns A promise resolving to the list of recommended songs
  * -------------------------------------------------------
  */
-export function getRecommendations(songIds: string[], numRecommendations: number = 15): Promise<string[]> {
+export function getRecommendations(songIds: string[], numRecommendations: number = 15): Promise<RecommendationResponse> {
     const payload = { song_ids: songIds, num_recommendations: numRecommendations };
     return fetch(`${BASE_URL}/api/recommendations`, {
         method: 'POST',
@@ -80,11 +80,11 @@ export function getRecommendations(songIds: string[], numRecommendations: number
             'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
-    }).then((response) => {
+    }).then((response: Response) => {
         if (!response.ok) {
             throw new Error(`Request failed: ${response.status} ${response.statusText}`);
         }
-        return response.json() as Promise<string[]>;
+        return response.json() as Promise<RecommendationResponse>;
     });
 }
 

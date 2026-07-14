@@ -28,6 +28,7 @@ from app.db.repository import (
     get_all_artists_index,
 )
 from app.utils.recommendations import content_based_recommendation
+from app.server.schema import RecommendationsRequest, RecommendationsResponse
 
 # Constants
 WD = os.getcwd()
@@ -335,9 +336,7 @@ def get_song_file(song_id: str, response: Response):
     return Response(
         content=audio_file,
         media_type="audio/flac",
-        headers={
-            "Content-Disposition": f"attachment; filename={song_id}.flac"
-        }
+        headers={"Content-Disposition": f"attachment; filename={song_id}.flac"},
     )
 
 
@@ -414,11 +413,11 @@ def get_artist_index():
 
 
 @router.post(
-    "/api/recommendations", status_code=status.HTTP_200_OK, response_class=JSONResponse
+    "/api/recommendations",
+    status_code=status.HTTP_200_OK,
+    response_class=RecommendationsResponse,
 )
-def get_recommendations(
-    song_ids: list[str], num_recommendations: int = 20
-) -> list[str]:
+def get_recommendations(payload: RecommendationsRequest) -> RecommendationsResponse:
     """
     -------------------------------------------------------
     Generate recommendations based on the provided song IDs.
@@ -432,17 +431,21 @@ def get_recommendations(
     -------------------------------------------------------
     """
     logger.info(
-        f"Generating recommendations for song IDs: {song_ids} with top_k={num_recommendations}"
+        f"Generating recommendations for song IDs: {payload.song_ids} with top_k={payload.num_recommendations}"
     )
     try:
-        song_ids, _ = content_based_recommendation(song_ids, top_k=num_recommendations)
+        song_ids, _ = content_based_recommendation(
+            payload.song_ids, top_k=payload.num_recommendations
+        )
     except Exception as e:
         logger.error(f"Error occurred while generating recommendations: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while generating recommendations",
         )
-    return {"recommendations": song_ids, "algorithm": "collaborative filtering"}
+    return RecommendationsResponse(
+        recommendations=song_ids, algorithm="collaborative filtering"
+    )
 
 
 @router.post(

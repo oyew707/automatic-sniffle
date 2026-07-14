@@ -33,8 +33,7 @@ pip install yt-dlp mutagen
 
 3. Download the audio from a youtube playlist
 ```bash
-yt-dlp --no-download \
-       -f "bestaudio/best" \
+yt-dlp -f "bestaudio/best" \
        -x \
        --audio-format flac \
        --embed-thumbnail \
@@ -45,8 +44,7 @@ yt-dlp --no-download \
 ```
 Example
 ```
-yt-dlp --no-download \
-       -f "bestaudio/best" \
+yt-dlp -f "bestaudio/best" \
        -x \
        --audio-format flac \
        --embed-thumbnail \
