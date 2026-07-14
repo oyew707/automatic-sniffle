@@ -19,6 +19,7 @@ export interface SongIndexEntry {
   song_id: string;
   title: string;
   artist_ids: string[];
+  artist_names: string[] | null;
 }
 
 export interface SongMetadata {

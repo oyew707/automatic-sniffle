@@ -75,7 +75,7 @@ export function ArtistsTab() {
                     )}
                     <ul className="result-list">
                         {songs.map((song) => (
-                            <li key={song.song_id} className="result-row" onClick={() => playSong(song.song_id, song.title)}>
+                            <li key={song.song_id} className="result-row" onClick={() => playSong(song, { kind: 'artist', artistId: selectedId, songs })}>
                                 <div className="result-thumb">ART</div>
                                 <div className="result-text">
                                     <span className="result-title">{song.title}</span>

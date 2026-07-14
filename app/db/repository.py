@@ -27,6 +27,7 @@ register_uuid()
 POST_DB = os.getenv("POSTGRES_DB", "music_catalog")
 S3_BUCKET_NAME = "music-catalog"
 
+
 def _normalize_uuid(value: Any) -> UUID:
     """
     -------------------------------------------------------
@@ -120,7 +121,7 @@ def _upsert_one(
     except Exception as e:
         logger.error(f"Error executing query: {e}")
         conn.rollback()
-        raise 
+        raise
     finally:
         conn.close()
 
@@ -152,6 +153,7 @@ def _fetch_one(
         raise
     finally:
         conn.close()
+
 
 def _fetch_all(
     query: str, params: Optional[Mapping[str, Any]] = None
@@ -198,7 +200,8 @@ def ensure_table_exists(model: BaseModel) -> None:
 
 
 @lru_cache(maxsize=512)
-def get_artist(username: Optional[str] = None, artist_id: Optional[UUID] = None
+def get_artist(
+    username: Optional[str] = None, artist_id: Optional[UUID] = None
 ) -> Optional[Artist]:
     """
     -------------------------------------------------------
@@ -214,7 +217,7 @@ def get_artist(username: Optional[str] = None, artist_id: Optional[UUID] = None
     assert username or artist_id, "Either username or artist_id must be provided"
     if (username is None) == (artist_id is None):
         raise ValueError("Provide either username or artist_id, not both.")
-    
+
     if username:
         username = _normalize_text(username)
         query = "SELECT * FROM artists WHERE username = %(username)s"
@@ -229,7 +232,8 @@ def get_artist(username: Optional[str] = None, artist_id: Optional[UUID] = None
 
 
 @lru_cache(maxsize=512)
-def get_album(album_id: Optional[UUID] = None, name: Optional[str] = None
+def get_album(
+    album_id: Optional[UUID] = None, name: Optional[str] = None
 ) -> Optional[Playlist]:
     """
     -------------------------------------------------------
@@ -245,7 +249,7 @@ def get_album(album_id: Optional[UUID] = None, name: Optional[str] = None
     assert album_id or name, "Either album_id or name must be provided"
     if (album_id is None) == (name is None):
         raise ValueError("Provide either album_id or name, not both.")
-    
+
     if album_id:
         album_id = _normalize_uuid(album_id)
         query = "SELECT * FROM playlists WHERE playlist_id = %(album_id)s AND is_album = TRUE"
@@ -258,7 +262,10 @@ def get_album(album_id: Optional[UUID] = None, name: Optional[str] = None
     row = _fetch_one(query, params)
     return Playlist(**row) if row else None
 
-def get_playlist_db(playlist_id: UUID | None = None, playlist_name: str | None = None) -> Optional[Playlist]:
+
+def get_playlist_db(
+    playlist_id: UUID | None = None, playlist_name: str | None = None
+) -> Optional[Playlist]:
     """
     -------------------------------------------------------
     Fetches a playlist from the database by ID.
@@ -270,7 +277,9 @@ def get_playlist_db(playlist_id: UUID | None = None, playlist_name: str | None =
        playlist - The fetched playlist (Playlist)
     -------------------------------------------------------
     """
-    assert playlist_id or playlist_name, "Either playlist_id or playlist_name must be provided"
+    assert (
+        playlist_id or playlist_name
+    ), "Either playlist_id or playlist_name must be provided"
     if (playlist_id is None) == (playlist_name is None):
         raise ValueError("Provide either playlist_id or playlist_name, not both.")
 
@@ -286,8 +295,10 @@ def get_playlist_db(playlist_id: UUID | None = None, playlist_name: str | None =
     row = _fetch_one(query, params)
     return Playlist(**row) if row else None
 
+
 @lru_cache(maxsize=1024)
-def get_song(song_id: Optional[UUID|str] = None, title: Optional[str] = None
+def get_song(
+    song_id: Optional[UUID | str] = None, title: Optional[str] = None
 ) -> Optional[Song]:
     """
     -------------------------------------------------------
@@ -316,6 +327,7 @@ def get_song(song_id: Optional[UUID|str] = None, title: Optional[str] = None
     row = _fetch_one(query, params)
     return Song(**row) if row else None
 
+
 def get_all_embeddings() -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
@@ -330,8 +342,11 @@ def get_all_embeddings() -> list[dict[str, Any]]:
     rows = _fetch_all(query)
     return rows if rows else []
 
+
 @lru_cache(maxsize=1024)
-def get_songs_by_artist(artist_id: UUID | None = None, user_name: str | None = None) -> list[Song]:
+def get_songs_by_artist(
+    artist_id: UUID | None = None, user_name: str | None = None
+) -> list[Song]:
     """
     -------------------------------------------------------
     Fetches all songs by a given artist from the database.
@@ -341,11 +356,11 @@ def get_songs_by_artist(artist_id: UUID | None = None, user_name: str | None = N
     Returns:
        songs - The fetched songs (list[Song])
     -------------------------------------------------------
-    """ 
+    """
     assert artist_id or user_name, "Either artist_id or user_name must be provided"
     if (artist_id is None) == (user_name is None):
         raise ValueError("Provide either artist_id or user_name, not both.")
-    
+
     if user_name:
         artist = get_artist(username=user_name)
         if not artist:
@@ -359,8 +374,11 @@ def get_songs_by_artist(artist_id: UUID | None = None, user_name: str | None = N
     rows = _fetch_all(query, params)
     return [Song(**row) for row in rows] if rows else []
 
+
 @lru_cache(maxsize=1024)
-def get_songs_by_album(album_id: UUID | None = None, album_name: str | None = None) -> list[Song]:
+def get_songs_by_album(
+    album_id: UUID | None = None, album_name: str | None = None
+) -> list[Song]:
     """
     -------------------------------------------------------
     Fetches all songs by a given album from the database.
@@ -426,7 +444,9 @@ def insert_artist(artist: Artist) -> Optional[Artist]:
             "is_band": is_band,
         },
     )
-    logger.info("Clearing cache for get_artist to ensure fresh data is fetched next time.")
+    logger.info(
+        "Clearing cache for get_artist to ensure fresh data is fetched next time."
+    )
     get_artist.cache_clear()  # Clear the cache for get_artist to ensure fresh data is fetched next time
     return Artist(**row) if row else None
 
@@ -473,7 +493,9 @@ def insert_album(album: Playlist) -> Optional[Playlist]:
             "public": public,
         },
     )
-    logger.info("Clearing cache for get_album to ensure fresh data is fetched next time.")
+    logger.info(
+        "Clearing cache for get_album to ensure fresh data is fetched next time."
+    )
     get_album.cache_clear()  # Clear the cache for get_album to ensure fresh data is fetched next time
     return Playlist(**row) if row else None
 
@@ -496,7 +518,9 @@ def insert_song(song: Song, audio_embedding: list[float]) -> Optional[Song]:
     artist_ids = _normalize_uuid_list(song.artist_ids)
     metadata = Json(song.meta.model_dump()) if song.meta else None
 
-    logger.info(f"Inserting/updating song : {title}, m {song.meta.album if metadata else 'No Album'}")
+    logger.info(
+        f"Inserting/updating song : {title}, m {song.meta.album if metadata else 'No Album'}"
+    )
     row = _upsert_one(
         """
         INSERT INTO songs (song_id, title, artist_ids, meta, created_at, updated_at)
@@ -515,7 +539,9 @@ def insert_song(song: Song, audio_embedding: list[float]) -> Optional[Song]:
             "metadata": metadata,
         },
     )
-    logger.info("Clearing cache for get_song to ensure fresh data is fetched next time.")
+    logger.info(
+        "Clearing cache for get_song to ensure fresh data is fetched next time."
+    )
     get_song.cache_clear()  # Clear the cache for get_song to ensure fresh data is
 
     # Store the audio embedding in a separate table for embeddings
@@ -531,12 +557,14 @@ def insert_song(song: Song, audio_embedding: list[float]) -> Optional[Song]:
             "song_id": song_id,
             "model": "mert",
             "vector": audio_embedding,
-        }
+        },
     )
     return Song(**row) if row else None
 
 
-def add_song_to_playlist(song_id: UUID, playlist_id: UUID, position: Optional[int] = None) -> bool:
+def add_song_to_playlist(
+    song_id: UUID, playlist_id: UUID, position: Optional[int] = None
+) -> bool:
     """
     -------------------------------------------------------
     Adds a song to a playlist in the database.
@@ -547,7 +575,7 @@ def add_song_to_playlist(song_id: UUID, playlist_id: UUID, position: Optional[in
        position - The position of the song in the playlist (int, optional)
     Returns:
          success - True if the song was added successfully, False otherwise (bool)
-         
+
     -------------------------------------------------------
     """
     # TODO: Revisit this Logic
@@ -555,7 +583,9 @@ def add_song_to_playlist(song_id: UUID, playlist_id: UUID, position: Optional[in
     playlist_id = _normalize_uuid(playlist_id)
     position = position if position is not None else None
 
-    logger.info(f"Adding song {song_id} to playlist {playlist_id} at position {position}")
+    logger.info(
+        f"Adding song {song_id} to playlist {playlist_id} at position {position}"
+    )
     row = _upsert_one(
         """
         INSERT INTO playlist_songs (playlist_id, song_id, added_at, position)
@@ -572,6 +602,7 @@ def add_song_to_playlist(song_id: UUID, playlist_id: UUID, position: Optional[in
         },
     )
     return bool(row)
+
 
 def get_song_audio_file(song_id: UUID) -> Optional[bytes]:
     """
@@ -596,10 +627,10 @@ def get_song_audio_file(song_id: UUID) -> Optional[bytes]:
             logger.error(f"Audio file for song {song_id} not found in S3 bucket.")
             return None
         response = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=key)
-        audio_file = response['Body'].read() if response else None
+        audio_file = response["Body"].read() if response else None
         return audio_file
     except ClientError as e:
-        if e.response['Error']['Code'] == 'NoSuchKey':
+        if e.response["Error"]["Code"] == "NoSuchKey":
             logger.error(f"Audio file for song {song_id} not found in S3 bucket.")
             return None
         else:
@@ -608,8 +639,9 @@ def get_song_audio_file(song_id: UUID) -> Optional[bytes]:
     except Exception as e:
         logger.error(f"Error fetching audio file for song {song_id}: {e}")
         raise e
-    
-def get_all_songs_index() -> list[dict [str, Any]]:     
+
+
+def get_all_songs_index() -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
     Fetches all songs from the database.
@@ -619,11 +651,16 @@ def get_all_songs_index() -> list[dict [str, Any]]:
     -------------------------------------------------------
     """
     logger.info("Fetching all songs from the database.")
-    rows = _fetch_all("SELECT song_id, title, artist_ids FROM songs")
+    rows = _fetch_all("""
+                      SELECT song_id, title, artist_ids, array_agg(artists.name) AS artist_names 
+                      FROM songs
+                      JOIN artists ON artists.person_id = ANY(songs.artist_ids)
+                      GROUP BY song_id, title, artist_ids""")
     logger.info(f"Fetched {len(rows)} songs from the database.")
     return rows if rows else []
 
-def get_all_artists_index() -> list[dict [str, Any]]:
+
+def get_all_artists_index() -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
     Fetches all artists from the database.
@@ -635,7 +672,8 @@ def get_all_artists_index() -> list[dict [str, Any]]:
     rows = _fetch_all("SELECT person_id, username, name FROM artists")
     return rows if rows else []
 
-def get_all_playlists_index() -> list[dict [str, Any]]:
+
+def get_all_playlists_index() -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
     Fetches all playlists from the database.

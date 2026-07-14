@@ -68,10 +68,12 @@ export function streamUrl(songId: string): string {
  * Gets recommended songs based on user preferences
  * -------------------------------------------------------
  * @param payload - The request payload containing a list of song IDs
+ * @param numRecommendations - The number of recommendations to retrieve (default: 15)
  * @returns A promise resolving to the list of recommended songs
  * -------------------------------------------------------
  */
-export function getRecommendations<TResponse = Song[]>(payload: unknown): Promise<TResponse> {
+export function getRecommendations(songIds: string[], numRecommendations: number = 15): Promise<string[]> {
+    const payload = { song_ids: songIds, num_recommendations: numRecommendations };
     return fetch(`${BASE_URL}/api/recommendations`, {
         method: 'POST',
         headers: {
@@ -82,7 +84,7 @@ export function getRecommendations<TResponse = Song[]>(payload: unknown): Promis
         if (!response.ok) {
             throw new Error(`Request failed: ${response.status} ${response.statusText}`);
         }
-        return response.json() as Promise<TResponse>;
+        return response.json() as Promise<string[]>;
     });
 }
 

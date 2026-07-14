@@ -166,7 +166,8 @@ describe('streamUrl', () => {
  * -------------------------------------------------------
  */
 describe('getRecommendations', () => {
-    const payload = { songIds: ['song-1', 'song-2'] };
+    const songIDs = ['song-1', 'song-2'];
+    const numRecommendations = 1;
 
     test('returns recommendations on a successful request', async () => {
         // Arrange
@@ -174,14 +175,14 @@ describe('getRecommendations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
 
         // Act
-        const result = await getRecommendations(payload);
+        const result = await getRecommendations(songIDs, numRecommendations);
 
         // Assert
         expect(result).toEqual(mockData);
         expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/recommendations'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
+            body: JSON.stringify({ song_ids: songIDs, num_recommendations: numRecommendations }),
         });
     });
 
@@ -190,7 +191,7 @@ describe('getRecommendations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
 
         // Act
-        const promise = getRecommendations(payload);
+        const promise = getRecommendations(songIDs, numRecommendations);
 
         // Assert
         await expect(promise).rejects.toThrow('Request failed: 400 Bad Request');
@@ -201,7 +202,7 @@ describe('getRecommendations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 500, 'Internal Server Error'));
 
         // Act
-        const promise = getRecommendations(payload);
+        const promise = getRecommendations(songIDs, numRecommendations);
 
         // Assert
         await expect(promise).rejects.toThrow('Request failed: 500 Internal Server Error');

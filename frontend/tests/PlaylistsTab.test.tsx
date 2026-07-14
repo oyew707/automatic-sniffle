@@ -108,7 +108,7 @@ describe('PlaylistsTab Component', () => {
         fireEvent.click(songElement);
 
         // Assert
-        expect(mockPlaySong).toHaveBeenCalledWith('s1', 'Song One');
+        expect(mockPlaySong).toHaveBeenCalledWith(mockSongs[0], { kind: 'playlist', playlistId: mockPlaylist.playlist_id, songs: mockSongs });
     });
 
     test('should display an error message if fetching playlist data fails', async () => {

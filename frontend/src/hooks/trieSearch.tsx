@@ -1,6 +1,6 @@
 /**
  * -------------------------------------------------------
- * [Program Description]
+ * Trie Search Hook
  * -------------------------------------------------------
  * Author:  Einstein Oyewole
  * Email:   eo2233@nyu.edu
@@ -11,11 +11,12 @@
 import { useMemo, useState } from 'react';
 import TrieSearch from 'trie-search';
 
-
+// Constants
+const maxResults = 20;
 
 /**
  * -------------------------------------------------------
- * [Function Description]
+ * Implementes a Trie Search hook for searching through a list of items based on specified key fields.
  * -------------------------------------------------------
  * @param paramName - [parameter description and constraints]
  * @returns [return value name] - [return value description]
@@ -31,7 +32,8 @@ export function useTrieSearch<T extends object>(items: T[], keyFields: string) {
     }, [items, keyFields]);
 
     const results = useMemo(() => {
-        return query ? trie.search(query) : items;
+        const results = query ? trie.search(query) : items;
+        return results.slice(0, maxResults);
     }, [trie, query, items]);
 
     return { query, setQuery, results };

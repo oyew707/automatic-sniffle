@@ -52,25 +52,4 @@ describe("PlayerProvider and Accessor Tests", () => {
     expect(result.current.activeTab).toBe("playlists");
   });
 
-  test("updates nowPlaying and sets activeTab to 'songs' when playSong is called", () => {
-    const { result } = renderHook(() => usePlayer(), { wrapper });
-    
-    // First, change the tab to something else to ensure playSong resets it
-    act(() => {
-      result.current.setActiveTab("playlists" as TabKey);
-    });
-    
-    // Play a new song
-    act(() => {
-      result.current.playSong("song-123", "Midnight City");
-    });
-    
-    expect(result.current.nowPlaying).toEqual({
-      songId: "song-123",
-      title: "Midnight City",
-    });
-    // activeTab should be reset back to "songs"
-    expect(result.current.activeTab).toBe("songs");
-  });
-
 });

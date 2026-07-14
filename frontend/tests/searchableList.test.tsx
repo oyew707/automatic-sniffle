@@ -30,9 +30,9 @@ interface Props {
 const mockedUseTrieSearch = useTrieSearch as jest.Mock;
 
 const SONGS: SongIndexEntry[] = [
-    { song_id: "1", title: 'Bohemian Rhapsody', artist_ids: ['1'] },
-    { song_id: "2", title: 'Stairway to Heaven', artist_ids: ['2'] },
-    { song_id: "3", title: 'Hotel California', artist_ids: ['3'] },
+    { song_id: "1", title: 'Bohemian Rhapsody', artist_ids: ['1'], artist_names: ['Queen'] },
+    { song_id: "2", title: 'Stairway to Heaven', artist_ids: ['2'], artist_names: ['Led Zeppelin'] },
+    { song_id: "3", title: 'Hotel California', artist_ids: ['3'], artist_names: ['Eagles'] },
 ];
 
 const getLabel = (song: SongIndexEntry) => song.title;

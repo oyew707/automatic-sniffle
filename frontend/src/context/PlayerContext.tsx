@@ -1,6 +1,6 @@
 /**
  * -------------------------------------------------------
- * [Program Description]
+ * 
  * -------------------------------------------------------
  * Author:  Einstein Oyewole
  * Email:   eo2233@nyu.edu
@@ -11,18 +11,24 @@
 import {
     createContext,
 } from "react";
-import type { TabKey } from "../types";
+import type { Song, TabKey } from "../types";
 
-interface NowPlaying {
-    songId: string;
-    title?: string;
-}
-
+type PlaySource = 
+| { kind: "artist"; artistId: string; songs: Song[] }
+| { kind: "playlist"; playlistId: string; songs: Song[] }
+| { kind: "catalog" };
 
 interface PlayerContextValue {
     activeTab: TabKey;
     setActiveTab: (tab: TabKey) => void;
-    nowPlaying: NowPlaying | null;
-    playSong: (songId: string, title?: string) => void;
+    nowPlaying: Song | null;
+    queue: Song[];
+    history: Song[];
+    playSong: (song: Song, source: PlaySource) => void;
+    playNext: () => void;
+    playPrevious: () => void;
+
+    canPlayNext: boolean;
+    canPlayPrevious: boolean;
 }
 export const PlayerContext = createContext<PlayerContextValue | null>(null);

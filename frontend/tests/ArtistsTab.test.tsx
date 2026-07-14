@@ -112,7 +112,7 @@ describe('ArtistsTab Component', () => {
         fireEvent.click(songElement);
 
         // Assert
-        expect(mockPlaySong).toHaveBeenCalledWith('s1', 'Hey Jude');
+        expect(mockPlaySong).toHaveBeenCalledWith(mockSongs[0], { kind: 'artist', artistId: mockArtist.person_id, songs: mockSongs });
     });
 
     test('should display an error message if fetching artist data fails', async () => {
