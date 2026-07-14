@@ -188,6 +188,7 @@ def get_or_create_song(res_metadata, artist_ids, album_id, embedding=None):
         cover_art=res_metadata.get("cover_art"),
         lyrics=res_metadata.get("lyrics"),
         description=res_metadata.get("description"),
+        object_file=res_metadata.get("object_file"),
     )
 
     song = insert_song(
@@ -334,12 +335,12 @@ def prep_catalog(dir, audio_file, metadata_file):
         "bpm": int(bpm),
         "key": estimated_key,
         "sampling_rate": int(sample_rate),
-        "album": metadata.get("album"),
+        "album": metadata.get("album").strip() if metadata.get("album") else None,
         "cover_art": metadata.get("thumbnail"),
         "object_file": metadata["id"] + ext_audio,
-        "name": metadata.get("title"),
-        "artists": metadata.get("artists", []),
-        "description": metadata.get("description"),
+        "name": metadata.get("title").strip(),
+        "artists": metadata.get("artists", [metadata["uploader"]]),
+        "description": metadata.get("description").strip() if metadata.get("description") else None,
     }
 
     return res_metadata, audio_data
