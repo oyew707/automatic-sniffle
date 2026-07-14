@@ -10,12 +10,11 @@
 // Imports
 import { expect, jest, test, describe, beforeAll, beforeEach } from '@jest/globals';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/jest-globals';
 import { SongsTab } from '../src/tabs/SongsTab';
 import { usePlayer } from '../src/context/PlayerAccessor';
 import { getSongIndex, getSongMetadata, streamUrl } from '../src/api';
-import { parseBlob } from 'music-metadata';
 
 let mockFetch: jest.MockedFunction<typeof fetch>;
 const mockgetsong: jest.MockedFunction<typeof getSongMetadata>= jest.fn();
