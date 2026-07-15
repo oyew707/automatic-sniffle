@@ -42,17 +42,6 @@ yt-dlp -f "bestaudio/best" \
        -o "%(playlist_title)s/%(playlist_index)s - %(title)s.%(ext)s" \
        "PLAYLIST_URL"
 ```
-Example
-```
-yt-dlp -f "bestaudio/best" \
-       -x \
-       --audio-format flac \
-       --embed-thumbnail \
-       --embed-metadata \
-       --write-info-json \
-       -o "%(playlist_title)s/%(playlist_index)s - %(title)s.%(ext)s" \
-       "https://music.youtube.com/playlist?list=PLFJtbon_cmo0"
-```
 
 ### How to test locally
 1. Activate python environemnt
@@ -78,7 +67,7 @@ fastapi dev --reload --entrypoint app.main:app
 ```bash
 docker compose --file docker/compose.yaml --env-file .env up -d --build
 ```
-2. Open http://localhost:8000. (This is the APP_PORT in the .env file)
+2. Open http://localhost:5137. (This is the APP_PORT in the .env file)
 3. Stop the stack before moving on:
 ```bash
 docker compose --file docker/compose.yaml --env-file .env down

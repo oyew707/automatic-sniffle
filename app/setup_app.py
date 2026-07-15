@@ -12,12 +12,11 @@ from app.server.router import router, verify_request
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from .utils.logger import get_logger
+import re
 
 # Constants
-logger = get_logger(__name__, "info")
-
-for key, value in os.environ.items():
-   logger.info(f"{key}: {value}")
+logger = get_logger(__name__, "debug")
+APP_HOST = os.getenv("APP_HOST",)
 
 def create_app() -> FastAPI:
     """
@@ -35,9 +34,11 @@ def create_app() -> FastAPI:
         # dependencies=[Depends(verify_request)],
     )
     logger.info("Backend application initialized successfully.")
+    frontend_host = re.escape(APP_HOST)
+    logger.debug(f"Frontend host for CORS: {frontend_host}")
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$",
+        allow_origin_regex=r"^https?:\/\/(localhost|127\.0\.0\.1|{0})(:\d{{1,5}})?$".format(frontend_host),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

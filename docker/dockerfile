@@ -15,6 +15,7 @@ ARG POSTGRES_DB
 ARG AWS_ACCESS_KEY_ID
 ARG AWS_SECRET_ACCESS_KEY
 ARG AWS_DEFAULT_REGION
+ARG APP_HOST
 
 # Assign env variables
 ENV RELDB_USER=${RELDB_USER}
@@ -27,11 +28,12 @@ ENV POSTGRES_DB=${POSTGRES_DB}
 ENV AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
 ENV AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
 ENV AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
+ENV APP_HOST=${APP_HOST}
 
 # Copy requirements file and install dependencies
 COPY ./requirements.txt .
 
-RUN pip install -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy the entire folder into the contianer
 COPY . .
