@@ -415,7 +415,7 @@ def get_artist_index():
 @router.post(
     "/api/recommendations",
     status_code=status.HTTP_200_OK,
-    response_class=RecommendationsResponse,
+    response_model=RecommendationsResponse,
 )
 def get_recommendations(payload: RecommendationsRequest) -> RecommendationsResponse:
     """
