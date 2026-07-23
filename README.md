@@ -19,6 +19,10 @@ python -m unittest discover -s app/test -v -p "test_pop_script.py"
 python -m unittest discover -s app/test -v -p "test_db_repo.py"
 ```
 
+### Disclaimer
+
+**Disclaimer:** Please ensure that you only download or use non-copyright/royalty-free music. I am not responsible for any misuse of this tool or for any copyright infringement that may occur.
+
 ### Download Music/playlist from Youtube
 
 1. Install FFMPeg (a multi media library to extract audio, convert thumbnails and embed metadata into music files)

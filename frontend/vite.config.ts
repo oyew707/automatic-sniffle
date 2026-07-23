@@ -10,5 +10,6 @@ export default defineConfig({
       include: ['buffer', 'stream', 'process'], 
       protocolImports: true 
     })
-  ]
+  ],
+  envDir: '../'
 })

@@ -77,6 +77,7 @@ class Person(SQLModel):
     )
     username: str = Field(..., unique=True, index=True)
     name: str = Field(..., index=True)
+    cover_art: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(
         default_factory=datetime.now, sa_column_kwargs={"onupdate": datetime.now}
