@@ -20,6 +20,13 @@ import {
     getArtistIndex,
     getArtist,
     getArtistSongs,
+    createPlaylist,
+    updatePlaylist,
+    deletePlaylist,
+    addSongToPlaylist,
+    removeSongFromPlaylist,
+    moveSongInPlaylist,
+    getLyrics,
 } from '../src/api';
 
 // Constants
@@ -209,11 +216,11 @@ describe('getRecommendations', () => {
     });
 });
 
- /*
- * -------------------------------------------------------
- * Playlist Songs Test
- * -------------------------------------------------------
- */
+/*
+* -------------------------------------------------------
+* Playlist Songs Test
+* -------------------------------------------------------
+*/
 describe('getPlaylistSongs', () => {
     const playlistId = 'playlist-7';
 
@@ -257,11 +264,11 @@ describe('getPlaylistSongs', () => {
     });
 });
 
- /*
- * -------------------------------------------------------
- * Playlist Index Test
- * -------------------------------------------------------
- */
+/*
+* -------------------------------------------------------
+* Playlist Index Test
+* -------------------------------------------------------
+*/
 describe('getPlaylistIndex', () => {
     test('returns the list of playlists on success', async () => {
         // Arrange
@@ -481,4 +488,246 @@ describe('getArtistSongs', () => {
             `Request to /api/artist/${artistId} failed: 500 Internal Server Error`
         );
     });
+
+    test('rejects when the API responds with a 500', async () => {
+        // Arrange
+        mockFetch.mockResolvedValueOnce(mockResponse(null, false, 500, 'Internal Server Error'));
+
+        // Act
+        const promise = getArtistSongs(artistId);
+
+        // Assert
+        await expect(promise).rejects.toThrow(
+            `Request to /api/artist/${artistId} failed: 500 Internal Server Error`
+        );
+    })
 });
+
+/*
+* -------------------------------------------------------
+* Playlist Mutation Tests
+* -------------------------------------------------------
+*/
+describe('Playlist Mutations', () => {
+    const playlistId = 'playlist-7';
+    const songId = 'song-1';
+    test('creates a playlist on success', async () => {
+        // Arrange
+        const payload = { name: 'New Playlist', description: 'A new one', public: true };
+        const mockData = { id: 'new-p', ...payload };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 201, 'Created'));
+
+        // Act
+        const result = await createPlaylist(payload);
+
+        // Assert
+        expect(result).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/playlist'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+    });
+
+    test('rejects when the API responds with a 400', async () => {
+        // Arrange
+        const payload = { name: 'New Playlist', description: 'A new one', public: true };
+        mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
+
+        // Act
+        const promise = createPlaylist(payload);
+
+        // Assert
+        await expect(promise).rejects.toThrow('Request to /api/playlist failed: 400 Bad Request');
+    });
+    test('updates playlist metadata on success', async () => {
+        // Arrange
+        const payload = { name: 'Updated Name' };
+        const mockData = { id: playlistId, ...payload };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        // Act
+        const result = await updatePlaylist(playlistId, payload);
+
+        // Assert
+        expect(result).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}`), {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+    });
+
+    test('rejects when the API responds with a 400', async () => {
+        // Arrange
+        mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
+
+        // Act
+        const promise = updatePlaylist(playlistId, { name: 'Fail' });
+
+        // Assert
+        await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId} failed: 400 Bad Request`);
+    });
+    test('deletes a playlist on success', async () => {
+        // Arrange
+        const mockData = { message: 'Deleted' };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        // Act
+        const result = await deletePlaylist(playlistId);
+
+        // Assert
+        expect(result).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}`), {
+            method: 'DELETE',
+        });
+    });
+
+    test('rejects when the API responds with a 400', async () => {
+        // Arrange
+        mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
+
+        // Act
+        const promise = deletePlaylist(playlistId);
+
+        // Assert
+        await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId} failed: 400 Bad Request`);
+    });
+
+    test('adds a song to a playlist on success', async () => {
+        // Arrange
+        const payload = { song_id: songId };
+        const mockData = { message: 'Added' };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 201, 'Created'));
+
+        // Act
+        const result = await addSongToPlaylist(playlistId, payload);
+
+        // Assert
+        expect(result).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}/songs`), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+    });
+
+    test('rejects when the API responds with a 400', async () => {
+        // Arrange
+
+        mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
+
+        // Act
+        const promise = addSongToPlaylist(playlistId, { song_id: songId });
+
+        // Assert
+        await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId}/songs failed: 400 Bad Request`);
+    });
+
+    test('removes a song from a playlist on success', async () => {
+        // Arrange
+        const mockData = { message: 'Removed' };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        // Act
+        const result = await removeSongFromPlaylist(playlistId, songId);
+
+        // Assert
+        expect(result).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}/songs/${songId}`), {
+            method: 'DELETE',
+        });
+    });
+
+    test('rejects when the API responds with a 400', async () => {
+        // Arrange
+        mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
+
+        // Act
+        const promise = removeSongFromPlaylist(playlistId, songId);
+
+        // Assert
+        await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId}/songs/${songId} failed: 400 Bad Request`);
+    });
+    test('reorders a song within a playlist on success', async () => {
+        // Arrange
+        const payload = { song_id: 's-1', before_song_id: 's-2', after_song_id: 's-3' };
+        const mockData = { message: 'Moved' };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        // Act
+        const result = await moveSongInPlaylist(playlistId, payload);
+
+        // Assert
+        expect(result).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}/songs/position`), {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+    });
+
+    test('rejects when the API responds with a 400', async () => {
+        // Arrange
+        mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
+
+        // Act
+        const promise = moveSongInPlaylist(playlistId, { song_id: songId, before_song_id: 's-2', after_song_id: 's-3' });
+
+        // Assert
+        await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId}/songs/position failed: 400 Bad Request`);
+    });
+})
+
+describe('getLyrics', () => {
+    const songId = 'song-1';
+    const mockLyrics = [
+        { text: 'Line 1', startTime: 0, endTime: 2 },
+        { text: 'Line 2', startTime: 2, endTime: 4 },
+    ];
+
+    test('returns lyrics for a given song on success', async () => {
+        // Arrange
+        const mockMetadata = {
+            id: songId,
+            title: 'Test Song',
+            lyrics: { chunks: mockLyrics },
+        };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockMetadata, true, 200, 'OK'));
+
+        // Act
+        const result = await getLyrics(songId);
+
+        // Assert
+        expect(result).toEqual(mockLyrics);
+        // Verify that getSongMetadata was called (which means fetch was called with correct URL)
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/song/${songId}/metadata`));
+    });
+
+    test('returns empty array if lyrics are missing', async () => {
+        // Arrange
+        const mockMetadata = {
+            id: songId,
+            title: 'Test Song',
+            // lyrics is undefined
+        };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockMetadata, true, 200, 'OK'));
+
+        // Act
+        const result = await getLyrics(songId);
+
+        // Assert
+        expect(result).toEqual([]);
+    });
+
+    test('rejects when the metadata request fails', async () => {
+        // Arrange
+        mockFetch.mockResolvedValueOnce(mockResponse(null, false, 404, 'Not Found'));
+
+        // Act
+        const promise = getLyrics(songId);
+
+        // Assert
+        await expect(promise).rejects.toThrow(`Request to /api/song/${songId}/metadata failed: 404 Not Found`);
+    });
+})

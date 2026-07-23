@@ -79,13 +79,14 @@ export interface UpdatePlaylistPayload {
 }
 
 export interface AddSongsToPlaylistPayload {
-  song_ids: string[];
+  song_id: string;
   position?: string; // Optional position to insert songs at
 }
 
 export interface MoveSongInPlaylistPayload {
   song_id: string;
-  new_position: string;
+  before_song_id: string;
+  after_song_id: string;
 }
 
 export interface LyricLine {
