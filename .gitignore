@@ -249,3 +249,4 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+*.continue/

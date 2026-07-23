@@ -20,6 +20,7 @@ from .conn import get_postgres_conn, get_postgres_engine, get_s3_client
 from .schema import Artist, Song, Playlist
 from app.utils.logger import get_logger
 from botocore.exceptions import ClientError
+from app.utils.song_ordering import next_position, position_between, InsertionError
 
 # Constants
 logger = get_logger(__name__, "info")
@@ -451,10 +452,11 @@ def insert_artist(artist: Artist) -> Optional[Artist]:
     return Artist(**row) if row else None
 
 
-def insert_album(album: Playlist) -> Optional[Playlist]:
+
+def _upsert_playlist(playlist: Playlist, is_album: bool) -> Optional[Playlist]:
     """
     -------------------------------------------------------
-    Inserts or updates an album in the database.
+    Inserts or updates a playlist in the database.
     -------------------------------------------------------
     Parameters:
        album - The album to insert or update (Playlist)
@@ -463,14 +465,13 @@ def insert_album(album: Playlist) -> Optional[Playlist]:
     -------------------------------------------------------
     """
 
-    album_id = _normalize_uuid(album.playlist_id)
-    name = _normalize_text(album.name)
-    description = _normalize_text(album.description) if album.description else None
-    user_ids = _normalize_uuid_list(album.user_ids)
-    is_album = True
+    album_id = _normalize_uuid(playlist.playlist_id)
+    name = _normalize_text(playlist.name)
+    description = _normalize_text(playlist.description) if playlist.description else None
+    user_ids = _normalize_uuid_list(playlist.user_ids)
     public = True
 
-    logger.info(f"Inserting/updating album : {name}")
+    logger.info(f"Inserting/updating {'album' if is_album else 'playlist'} : {name}")
     row = _upsert_one(
         """
         INSERT INTO playlists (playlist_id, name, description, user_ids, is_album, public, created_at, updated_at)
@@ -684,3 +685,326 @@ def get_all_playlists_index() -> list[dict[str, Any]]:
     """
     rows = _fetch_all("SELECT playlist_id, name, description FROM playlists")
     return rows if rows else []
+
+
+def add_song_to_playlist(
+    playlist_id: UUID, song_id: UUID, position: Optional[str] = None
+) -> bool:
+    """
+    -------------------------------------------------------
+    [Function Description]
+    -------------------------------------------------------
+    Parameters:
+       [parameter name - parameter description (parameter type and constraints)]
+    Returns:
+       [return value name - return value description (return value type)]
+    -------------------------------------------------------
+    """
+    song_id = _normalize_uuid(song_id)
+    playlist_id = _normalize_uuid(playlist_id)
+
+    if position is None:
+        existing_positions = _get_playlist_song_positions(playlist_id)
+        last_position = None
+        if existing_positions:
+            last_position = existing_positions[-1]["position"]
+        position = next_position(last_position)
+
+    logger.info(
+        f"Adding song {song_id} to playlist {playlist_id} at position {position}"
+    )
+    row = _upsert_one(
+        """
+        INSERT INTO playlist_songs (playlist_id, song_id, added_at, position)
+        VALUES (%(playlist_id)s, %(song_id)s, NOW(), %(position)s)
+        ON CONFLICT (playlist_id, song_id) DO UPDATE SET
+            added_at = NOW(),
+            position = EXCLUDED.position
+        RETURNING *
+        """,
+        {
+            "playlist_id": playlist_id,
+            "song_id": song_id,
+            "position": position,
+        },
+    )
+    return bool(row)
+
+
+def remove_song_from_playlist(playlist_id: UUID, song_id: UUID) -> bool:
+    """
+    -------------------------------------------------------
+    Removes a song from a playlist in the database.
+    -------------------------------------------------------
+    Parameters:
+         playlist_id - The ID of the playlist (UUID)
+         song_id - The ID of the song to remove (UUID)
+    Returns:
+       deleted_rows - True if the song was removed successfully, False otherwise (bool)
+    -------------------------------------------------------
+    """
+    song_id = _normalize_uuid(song_id)
+    playlist_id = _normalize_uuid(playlist_id)
+
+    logger.info(f"Removing song {song_id} from playlist {playlist_id}")
+    conn = get_postgres_conn(POST_DB)
+    result = False
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                DELETE FROM playlist_songs
+                WHERE playlist_id = %(playlist_id)s AND song_id = %(song_id)s
+                """,
+                {"playlist_id": playlist_id, "song_id": song_id},
+            )
+            result = cursor.rowcount > 0
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"Error removing song {song_id} from playlist {playlist_id}: {e}")
+        result = False
+    finally:
+        conn.close()
+    return result
+
+
+def reorder_song_in_playlist(
+    playlist_id: UUID,
+    song_id: UUID,
+    before_song_id: Optional[UUID] = None,
+    after_song_id: Optional[UUID] = None,
+    recursive: bool = False
+) -> str:
+    """
+    -------------------------------------------------------
+    Moves a song to a new position in a playlist, before
+    `before_song_id` and after `after_song_id`. Pass one of them
+    to move to the start or end of the playlist.
+    -------------------------------------------------------
+    Parameters:
+        playlist_id - The ID of the playlist (UUID)
+        song_id - The ID of the song to move (UUID)
+        before_song_id - The ID of the song that should come after the moved song (UUID, optional)
+        after_song_id - The ID of the song that should come before the moved song (UUID, optional)
+        recursive - Whether this is a recursive call to handle rebalancing (bool, optional)
+    Returns:
+        position - The new position of the moved song (str)
+    -------------------------------------------------------
+    """
+    assert (
+        before_song_id or after_song_id
+    ), "Either before_song_id or after_song_id must be provided"
+
+    playlist_id = _normalize_uuid(playlist_id)
+    song_id = _normalize_uuid(song_id)
+    before_song_id = _normalize_uuid(before_song_id) if before_song_id else None
+    after_song_id = _normalize_uuid(after_song_id) if after_song_id else None
+    existing_positions = {
+        row["song_id"]: row["position"]
+        for row in _get_playlist_song_positions(playlist_id)
+    }
+
+    assert (
+        song_id in existing_positions
+    ), f"Song {song_id} is not in playlist {playlist_id}"
+
+    before_position = existing_positions.get(before_song_id) if before_song_id else None
+    after_position = existing_positions.get(after_song_id) if after_song_id else None
+
+    if before_position is None and before_song_id is not None:
+        logger.warning(
+            f"Before song {before_song_id} is not in playlist {playlist_id}. Ignoring."
+        )
+        return None
+    elif after_position is None and after_song_id is not None:
+        logger.warning(
+            f"After song {after_song_id} is not in playlist {playlist_id}. Ignoring."
+        )
+        return None
+    try:
+        new_position = position_between(before_position, after_position)
+    except InsertionError as e:
+        logger.info(
+            f"Rebalancing positions in playlist {playlist_id} due to insertion error: {e}"
+        )
+        # Rebalance positions
+        playlist_rebalance(playlist_id)
+        # Retry the operation recursively
+        if not recursive:
+            return reorder_song_in_playlist(
+                playlist_id, song_id, before_song_id, after_song_id, recursive=True
+            )
+        else:
+            logger.error("Failed to reorder song after rebalancing.")
+            return None
+        
+    row = _upsert_one(
+        """
+        UPDATE playlist_songs SET position = %(position)s
+        WHERE playlist_id = %(playlist_id)s AND song_id = %(song_id)s
+        RETURNING *
+        """,
+        {"position": new_position, "playlist_id": playlist_id, "song_id": song_id},
+    )
+    return new_position if row else None
+    
+
+def _get_playlist_song_positions(playlist_id: UUID) -> list[dict[str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches the positions of all songs in a given playlist from the database.
+    -------------------------------------------------------
+    Parameters:
+        playlist_id - The ID of the playlist (UUID)
+    Returns:
+        positions - song id, position mapping for the songs in the playlist (list[dict[str, Any]])
+    -------------------------------------------------------
+    """
+    playlist_id = _normalize_uuid(playlist_id)
+    query = """
+        SELECT song_id, position FROM playlist_songs
+        WHERE playlist_id = %(playlist_id)s
+        ORDER BY position
+    """
+    return _fetch_all(query, {"playlist_id": playlist_id})
+
+
+def get_songs_in_playlist(playlist_id: UUID) -> list[dict[str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches all songs in a given playlist from the database,
+    ordered by their position.
+    -------------------------------------------------------
+    Parameters:
+       playlist_id - The ID of the playlist (UUID)
+    Returns:
+       songs - The songs in the playlist, ordered by position (list[Song]
+    -------------------------------------------------------
+    """
+    playlist_id = _normalize_uuid(playlist_id)
+    query = """
+        SELECT s.*, ps.position
+        FROM playlist_songs ps
+        JOIN songs s ON ps.song_id = s.song_id
+        WHERE ps.playlist_id = %(playlist_id)s
+        ORDER BY ps.position ASC
+    """
+    params = {"playlist_id": playlist_id}
+    logger.debug(f"Fetching songs in playlist with query: {query} and params: {params}")
+    rows = _fetch_all(query, params)
+    return [Song(**row) for row in rows] if rows else []
+
+
+def insert_album(album: Playlist) -> Optional[Playlist]:
+    """
+    -------------------------------------------------------
+    Inserts or updates an album in the database.
+    -------------------------------------------------------
+    Parameters:
+       album - The album to insert or update (Playlist)
+    Returns:
+       album - The inserted or updated album (Playlist)
+    -------------------------------------------------------
+    """
+    return _upsert_playlist(album, is_album=True)
+
+
+def create_playlist(playlist: Playlist) -> Optional[Playlist]:
+    """
+    -------------------------------------------------------
+    Inserts or updates a playlist in the database.
+    -------------------------------------------------------
+    Parameters:
+        playlist - The playlist to insert or update (Playlist)
+    Returns:
+        playlist - The inserted or updated playlist (Playlist)
+    -------------------------------------------------------
+    """
+    return _upsert_playlist(playlist, is_album=False)
+
+
+def delete_playlist(playlist_id: UUID) -> bool:
+    """
+    -------------------------------------------------------
+    [Function Description]
+    -------------------------------------------------------
+    Parameters:
+       [parameter name - parameter description (parameter type and constraints)]
+    Returns:
+       [return value name - return value description (return value type)]
+    -------------------------------------------------------
+    """
+    playlist_id = _normalize_uuid(playlist_id)
+    logger.info(f"Deleting playlist {playlist_id} and its associated songs.")
+    conn = get_postgres_conn(POST_DB)
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                DELETE FROM playlist_songs
+                WHERE playlist_id = %(playlist_id)s
+                """,
+                {"playlist_id": playlist_id},
+            )
+            conn.execute(
+                """
+                DELETE FROM playlists
+                WHERE playlist_id = %(playlist_id)s
+                """,
+                {"playlist_id": playlist_id},
+            )
+        conn.commit()
+        
+    except Exception as e:
+        logger.error(f"Error deleting playlist {playlist_id}: {e}")
+        conn.rollback()
+    finally:
+        conn.close()
+    return True
+            
+
+
+def playlist_rebalance(playlist_id: UUID) -> bool:
+    """
+    -------------------------------------------------------
+    rebalances the positions of songs in a given playlist to ensure
+    that there is enough space between positions for future insertions.
+    -------------------------------------------------------
+    Parameters:
+        playlist_id - The ID of the playlist to rebalance (UUID)
+    Returns:
+        success - True if the rebalance was successful, False otherwise (bool)
+    -------------------------------------------------------
+    """
+    existing_positions = {
+            row["song_id"]: row["position"]
+            for row in _get_playlist_song_positions(playlist_id)
+        }
+    new_positions, last_position = {}, None
+    for index, (song_id, _) in enumerate(existing_positions.items()):
+        last_position = next_position(None) if index == 0 else next_position(last_position)
+        new_positions[song_id] = last_position
+    
+    # Update the positions in the database
+    conn = get_postgres_conn(POST_DB)
+    result = False
+    try:
+        with conn.cursor() as cursor:
+            for song_id, position in new_positions.items():
+                cursor.execute(
+                    """
+                    UPDATE playlist_songs SET position = %(position)s
+                    WHERE playlist_id = %(playlist_id)s AND song_id = %(song_id)s
+                    """,
+                    {"position": position, "playlist_id": playlist_id, "song_id": song_id},
+                )
+        conn.commit()
+        logger.info(f"Rebalanced positions for playlist {playlist_id}.")
+        result = True
+    except Exception as e:
+        conn.rollback()
+        logger.error(f"Error rebalancing positions for playlist {playlist_id}: {e}")
+    finally:
+        conn.close()
+    return result

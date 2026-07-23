@@ -8,13 +8,11 @@ Email:   eo2233@nyu.edu
 """
 
 # Imports
-import os
-import json
 from pydantic import BaseModel
 import uuid
-from datetime import datetime, date
+from datetime import datetime
 from sqlmodel import Field, SQLModel, Column, Float
-from typing import Optional, TypedDict, List
+from typing import Optional
 from sqlalchemy.dialects.postgresql import JSONB, ARRAY, UUID as PG_UUID
 
 # Constants
@@ -159,7 +157,7 @@ class Playlist(SQLModel, table=True):
        name - name of the playlist (str)
        description - description of the playlist (str)
        user_ids - list of unique identifiers for the users who created the playlist (List[UUID])
-       # song_ids - list of unique identifiers for the songs in the playlist (list of UUIDs)
+       cover_art - cover art of the playlist (str)
        is_album - boolean indicating if the playlist is an album or a regular playlist (bool)
        created_at - timestamp when the playlist was created (datetime)
        updated_at - timestamp when the playlist was last updated (datetime)
@@ -179,6 +177,7 @@ class Playlist(SQLModel, table=True):
         ..., sa_column=Column(ARRAY(PG_UUID(as_uuid=True)))
     )
     # song_ids: list[uuid.UUID] = Field(default=[], sa_column=Column(ARRAY(PG_UUID(as_uuid=True))))
+    cover_art: Optional[str] = None
     is_album: bool = Field(default=False)
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(
@@ -218,7 +217,7 @@ class PlaylistSong(SQLModel, table=True):
        playlist_id - unique identifier for the playlist (UUID)
        song_id - unique identifier for the song (UUID)
        added_at - timestamp when the song was added to the playlist (datetime)
-       position - position of the song in the playlist (int)
+       position - lexicographically sortable position of the song in the playlist (str)
     -------------------------------------------------------
     """
     __tablename__ = "playlist_songs"
@@ -230,4 +229,4 @@ class PlaylistSong(SQLModel, table=True):
         ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
     )
     added_at: datetime = Field(default_factory=datetime.now)
-    position: Optional[int] = Field(default=None)
+    position:str = Field(default=None)

@@ -16,7 +16,7 @@ from uuid import uuid4, UUID
 import unittest
 from app.db import repository as repo
 from app.db import conn as conn_module
-from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed
+from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed, PlaylistSong
 import random
 import docker
 import time
@@ -26,6 +26,9 @@ import psycopg2
 TEST_DB = "test_music_catalog"
 TEST_PG_USER = "test_user"
 TEST_PG_PASS = "test_pass"
+TEST_AWS_ACCESS_KEY = "test_access_key"
+TEST_AWS_SECRET_KEY = "test_secret_key"
+TEST_AWS_REGION = "us-east-1"
 CONTAINER_NAME = "music_catalog_test_pg"
 _docker_client = None
 _pg_container = None
@@ -59,6 +62,9 @@ def setUpModule():
             "POSTGRES_USER": TEST_PG_USER,
             "POSTGRES_PASSWORD": TEST_PG_PASS,
             "POSTGRES_DB": TEST_DB,
+            "AWS_ACCESS_KEY_ID": TEST_AWS_ACCESS_KEY,
+            "AWS_SECRET_ACCESS_KEY": TEST_AWS_SECRET_KEY,
+            "AWS_DEFAULT_REGION": TEST_AWS_REGION,
         },
         ports={"5432/tcp": None},  # Let Docker assign a random host port
         detach=True,
@@ -74,6 +80,9 @@ def setUpModule():
 
     os.environ["RELDB_USER"] = TEST_PG_USER
     os.environ["RELDB_PASS"] = TEST_PG_PASS
+    os.environ["AWS_ACCESS_KEY_ID"] = TEST_AWS_ACCESS_KEY
+    os.environ["AWS_SECRET_ACCESS_KEY"] = TEST_AWS_SECRET_KEY
+    os.environ["AWS_DEFAULT_REGION"] = TEST_AWS_REGION
 
     wait_for_postgres_ready()
 
@@ -162,6 +171,7 @@ class BaseRepositoryTestCase(unittest.TestCase):
         repo.ensure_table_exists(Playlist)
         repo.ensure_table_exists(Song)
         repo.ensure_table_exists(Embed)
+        repo.ensure_table_exists(PlaylistSong)
 
         # Clear the cache
         self.clear_cache()
@@ -1215,6 +1225,240 @@ class TestS3Interactions(BaseRepositoryTestCase):
         # Act & Assert
         with self.assertRaises(repo.ClientError):
             repo.get_song_audio_file(song_id=inserted_song.song_id)
+
+
+class TestPlaylistSongOperations(BaseRepositoryTestCase):
+    """
+    -------------------------------------------------------
+    Test cases for playlist-song operations in repository.py
+    -------------------------------------------------------
+    """
+    def setUp(self):
+        """
+        -------------------------------------------------------
+        Set up the test case by creating a new artist and a new playlist.
+        -------------------------------------------------------
+        """
+        super().setUp()
+        self.new_artist = self.create_artist()
+        self.inserted_artist = repo.insert_artist(self.new_artist)
+        self.track_created_row(Artist.__tablename__, self.inserted_artist)
+
+        playlist =  Playlist(
+            playlist_id=uuid4(),
+            name="Test Playlist",
+            description="A test playlist for unit testing.",
+            user_ids=[self.inserted_artist.person_id],
+            is_album=False,
+            public=True,
+        )
+        self.playlist = repo.create_playlist(playlist)
+        self.track_created_row(Playlist.__tablename__, self.playlist)
+        
+    def _create_and_insert_song(self, title="Test Song"):
+        """
+        -------------------------------------------------------
+        Helper method to create and insert a new song into the database.
+        -------------------------------------------------------
+        """
+        new_song = self.create_song(artists=[self.inserted_artist.person_id], title=title)
+        inserted_song = repo.insert_song(
+            new_song,
+            audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
+        )
+        self.track_created_row(Song.__tablename__, inserted_song)
+        self.track_created_row(Embed.__tablename__, inserted_song)  # Track embedding row for cleanup
+        return inserted_song
+
+    def test_create_and_delete_playlist(self):
+        """
+        -------------------------------------------------------
+        Test that a new playlist can be created and deleted successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        new_playlist = Playlist(
+            playlist_id=uuid4(),
+            name="Temporary Playlist",
+            description="A temporary playlist for testing.",
+            user_ids=[self.inserted_artist.person_id],
+            is_album=False,
+            public=True,
+        )
+        created_playlist = repo.create_playlist(new_playlist)
+        self.track_created_row(Playlist.__tablename__, created_playlist)
+        
+        # Act deletion
+        result = repo.delete_playlist(playlist_id=created_playlist.playlist_id)
+        
+        # Assert deletion
+        self.assertTrue(result)
+        deleted_playlist = repo.get_playlist_db(playlist_id=created_playlist.playlist_id)
+        self.assertIsNotNone(deleted_playlist)
+        
+    def test_add_song_to_playlist(self):
+        """
+        -------------------------------------------------------
+        Test that a song can be added to a playlist successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        song1 = self._create_and_insert_song(title="Song A")
+        song2 = self._create_and_insert_song(title="Song B")
+        
+        # Act
+        add1 = repo.add_song_to_playlist(
+            playlist_id=self.playlist.playlist_id,
+            song_id=song1.song_id,
+            position=None  # Let the system determine the position
+        )
+        add2 = repo.add_song_to_playlist(
+            playlist_id=self.playlist.playlist_id,
+            song_id=song2.song_id,
+            position=None  # Let the system determine the position
+        )
+        
+        # Assert
+        self.assertTrue(add1)
+        self.assertTrue(add2)
+
+        playlist_songs = repo._get_playlist_song_positions(playlist_id=self.playlist.playlist_id)
+        self.assertEqual(len(playlist_songs), 2)
+        # Assert that the songs are in the correct order
+        self.assertEqual(playlist_songs[0]["song_id"], song1.song_id)
+        self.assertEqual(playlist_songs[1]["song_id"], song2.song_id)
+        
+    def test_remove_song_from_playlist(self):
+        """
+        -------------------------------------------------------
+        Test that a song can be removed from a playlist successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        song = self._create_and_insert_song(title="Song to Remove")
+        repo.add_song_to_playlist(
+            playlist_id=self.playlist.playlist_id,
+            song_id=song.song_id,
+            position=None
+        )
+        
+        # Act
+        remove_result = repo.remove_song_from_playlist(
+            playlist_id=self.playlist.playlist_id,
+            song_id=song.song_id
+        )
+        
+        # Assert
+        self.assertTrue(remove_result)
+        playlist_songs = repo._get_playlist_song_positions(playlist_id=self.playlist.playlist_id)
+        self.assertNotIn(song.song_id, [s["song_id"] for s in playlist_songs])
+        
+    def test_move_song_in_playlist(self):
+        """
+        -------------------------------------------------------
+        Test that a song can be moved within a playlist successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        song1 = self._create_and_insert_song(title="Song 1")
+        song2 = self._create_and_insert_song(title="Song 2")
+        song3 = self._create_and_insert_song(title="Song 3")
+        
+        repo.add_song_to_playlist(
+            playlist_id=self.playlist.playlist_id,
+            song_id=song1.song_id,
+            position=None
+        )
+        repo.add_song_to_playlist(
+            playlist_id=self.playlist.playlist_id,
+            song_id=song2.song_id,
+            position=None
+        )
+        repo.add_song_to_playlist(
+            playlist_id=self.playlist.playlist_id,
+            song_id=song3.song_id,
+            position=None
+        )
+        
+        # Act: Move song3 to the first position
+        move_result = repo.reorder_song_in_playlist(
+            playlist_id=self.playlist.playlist_id,
+            song_id=song3.song_id,
+            before_song_id=song1.song_id,
+            after_song_id=song2.song_id
+        )
+        
+        # Assert
+        self.assertIsNotNone(move_result)
+        playlist_songs = repo._get_playlist_song_positions(playlist_id=self.playlist.playlist_id)
+        # Expected order: Song 1, Song 3, Song 2
+        self.assertEqual(playlist_songs[0]["song_id"], song1.song_id)
+        self.assertEqual(playlist_songs[1]["song_id"], song3.song_id)
+        self.assertEqual(playlist_songs[2]["song_id"], song2.song_id)
+        
+    def test_playlist_rebalance(self):
+        """
+        -------------------------------------------------------
+        Test that the playlist can be rebalanced successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        songs = [self._create_and_insert_song(title=f"Song {i}") for i in range(5)]
+        for song in songs:
+            repo.add_song_to_playlist(
+                playlist_id=self.playlist.playlist_id,
+                song_id=song.song_id,
+                position=None
+            )
+        move_result = repo.reorder_song_in_playlist(
+            playlist_id=self.playlist.playlist_id,
+            song_id=songs[3].song_id,
+            after_song_id=songs[1].song_id,
+            before_song_id=songs[0].song_id
+        )
+        initial_positions = repo._get_playlist_song_positions(playlist_id=self.playlist.playlist_id)
+
+        # Act
+        rebalance_result = repo.playlist_rebalance(playlist_id=self.playlist.playlist_id)
+        
+        # Assert
+        self.assertTrue(rebalance_result)
+        playlist_songs = repo._get_playlist_song_positions(playlist_id=self.playlist.playlist_id)
+        for i, s in enumerate(songs):
+            self.assertEqual(playlist_songs[i]["song_id"], initial_positions[i]["song_id"])
+        
+        self.assertNotIn(move_result, [s["position"] for s in playlist_songs])
+        
+    @patch("app.db.repository.position_between")
+    def test_reorder_triggers_rebalance(self, mock_position_between):
+        """
+        -------------------------------------------------------
+        Test that reordering a song triggers a rebalance when necessary.
+        -------------------------------------------------------
+        """
+        # Arrange
+        song1 = self._create_and_insert_song("Song A")
+        song2 = self._create_and_insert_song("Song B")
+        
+        repo.add_song_to_playlist(self.playlist.playlist_id, song1.song_id)
+        repo.add_song_to_playlist(self.playlist.playlist_id, song2.song_id)
+        
+        new_position = "a0b1c2"
+        mock_position_between.side_effect = [repo.InsertionError("No space"), new_position]
+        
+        # Act
+        with patch("app.db.repository.playlist_rebalance") as mock_rebalance:
+            mock_rebalance.return_value = True
+            result = repo.reorder_song_in_playlist(
+                playlist_id=self.playlist.playlist_id,
+                song_id=song2.song_id,
+                before_song_id=song1.song_id
+            )
+            
+        # Assert
+        mock_rebalance.assert_called_once_with(self.playlist.playlist_id)
+        self.assertEqual(result, new_position)
+        self.assertEqual(mock_position_between.call_count, 2)
 
 if __name__ == "__main__":
     unittest.main()

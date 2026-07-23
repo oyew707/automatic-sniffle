@@ -5,6 +5,7 @@ __pycache__
 .Python
 .env*
 .git*
+.continue/
 venv/
 /datastore/*
 /Music/
