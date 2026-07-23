@@ -609,7 +609,11 @@ def update_playlist_metadata_endpoint(playlist_id: str, payload: UpdatePlaylistR
             detail="Error occurred while updating playlist metadata",
         )
 
-
+@router.delete(
+    "/api/playlist/{playlist_id}",
+    status_code=status.HTTP_200_OK,
+    response_class=JSONResponse,
+)
 def delete_playlist_endpoint(playlist_id: str):
     """
     -------------------------------------------------------
