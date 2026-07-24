@@ -38,9 +38,9 @@ type HeaderItem = {
 
 /**
  * -------------------------------------------------------
- * 
+ * Component for rendering the active view based on the current state
  * -------------------------------------------------------
- * @returns 
+ * @returns View component corresponding to the active view or page
  * -------------------------------------------------------
  */
 function ActiveView() {
@@ -70,9 +70,9 @@ function ActiveView() {
 
 /**
  * -------------------------------------------------------
- * 
+ * Layout component that includes the sidebar, header, and main content area
  * -------------------------------------------------------
- * @returns 
+ * @returns JSX.Element - The layout component
  * -------------------------------------------------------
  */
 function Layout() {

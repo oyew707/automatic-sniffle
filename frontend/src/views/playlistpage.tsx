@@ -8,6 +8,7 @@
  */
 
 // Imports
+import { useAuth } from "@clerk/clerk-react"; 
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bookmark, Play, MoreHorizontal } from 'lucide-react';
@@ -38,13 +39,17 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
   const [error, setError]       = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const { getToken } = useAuth();
 
   useEffect(() => {
-    Promise.all([getPlaylist(playlistId), getPlaylistSongs(playlistId)])
+    getToken().then((t) => {
+      const tokenVal = t ?? '';
+      return Promise.all([getPlaylist(playlistId, tokenVal), getPlaylistSongs(playlistId, tokenVal)]);
+    })
       .then(([pl, sgs]) => { setPlaylist(pl); setSongs(sgs); })
       .catch(() => setError('Failed to load playlist.'))
       .finally(() => setLoading(false));
-  }, [playlistId]);
+  }, [playlistId, getToken]);
 
   // Close menu on outside click
   useEffect(() => {

@@ -29,10 +29,10 @@ const item = { hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0 } };
 
 /**
  * -------------------------------------------------------
- * 
+ * Artist Page Component — Displays artist information, songs, and albums
  * -------------------------------------------------------
- * @param 
- * @returns 
+ * @param artistId The ID of the artist to display
+ * @returns The artist page component
  * -------------------------------------------------------
  */
 export function ArtistPage({ artistId }: ArtistPageProps) {

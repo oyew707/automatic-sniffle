@@ -8,6 +8,7 @@
  */
 
 // Imports
+import { useAuth, SignedIn, SignedOut } from "@clerk/clerk-react"; 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2 } from 'lucide-react';
@@ -59,26 +60,34 @@ export function LibraryPage() {
         ))}
       </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={libraryTab}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -20 }}
-          transition={{ duration: 0.2 }}
-        >
-          {libraryTab === 'playlists'       && <PlaylistsPanel />}
-          {libraryTab === 'liked'           && <LikedSongsPanel />}
-          {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel />}
-        </motion.div>
-      </AnimatePresence>
+      <SignedIn>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={libraryTab}
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            transition={{ duration: 0.2 }}
+          >
+            {libraryTab === 'playlists'       && <PlaylistsPanel />}
+            {libraryTab === 'liked'           && <LikedSongsPanel />}
+            {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel />}
+          </motion.div>
+        </AnimatePresence>
+      </SignedIn>
+      <SignedOut>
+        <div className="auth-prompt">
+          <h2>Please sign in to access your library</h2>
+          {/* You could put a Login button here */}
+        </div>
+      </SignedOut>
     </motion.div>
   );
 }
 
 /**
  * -------------------------------------------------------
- * 
+ * Playlists Panel
  * -------------------------------------------------------
  * @param 
  * @returns 
@@ -89,25 +98,37 @@ function PlaylistsPanel() {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const { playSong } = usePlayerStore();
+  const { getToken } = useAuth();
 
-  const reload = () => getPlaylistIndex().then(setPlaylists).catch(console.error);
+  const reload = () => getToken().then((t) => getPlaylistIndex(t ?? '')).then(setPlaylists).catch(console.error);
   useEffect(() => { reload(); }, []);
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
-    await createPlaylist({ name: newName.trim(), description: '', public: false });
+    const token = await getToken();
+    if (!token) {
+      alert("Please sign in to perform this action.");
+      return;
+    }
+    await createPlaylist({ name: newName.trim(), description: '', public: false }, token);
     setNewName(''); setCreating(false);
     reload();
   };
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    await deletePlaylist(id);
+    const token = await getToken();
+    if (!token) {
+      alert("Please sign in to perform this action.");
+      return;
+    }
+    await deletePlaylist(id, token);
     reload();
   };
 
   const handlePlay = async (id: string) => {
-    const songs = await getPlaylistSongs(id);
+    const token = await getToken();
+    const songs = await getPlaylistSongs(id, token ?? '');
     if (songs[0]) playSong(songs[0], { kind: 'playlist', playlistId: id, songs }, songs.slice(1));
   };
 

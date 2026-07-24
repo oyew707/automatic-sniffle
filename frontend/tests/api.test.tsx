@@ -31,6 +31,7 @@ import {
 
 // Constants
 let mockFetch: jest.MockedFunction<typeof fetch>;
+const MOCK_AUTH_TOKEN = 'mocked-auth-token';
 
 /**
  * -------------------------------------------------------
@@ -77,7 +78,7 @@ describe('getSongIndex', () => {
 
         // Assert
         expect(result).toEqual(mockData);
-        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/songs'));
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/songs'), expect.anything());
     });
 
     test('rejects when the API responds with a 400', async () => {
@@ -119,7 +120,7 @@ describe('getSongMetadata', () => {
 
         // Assert
         expect(result).toEqual(mockData);
-        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/song/${songId}/metadata`));
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/song/${songId}/metadata`), expect.anything());
     });
 
     test('rejects when the API responds with a 400', async () => {
@@ -182,13 +183,13 @@ describe('getRecommendations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
 
         // Act
-        const result = await getRecommendations(songIDs, numRecommendations);
+        const result = await getRecommendations(songIDs, numRecommendations, MOCK_AUTH_TOKEN);
 
         // Assert
         expect(result).toEqual(mockData);
         expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/recommendations'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
             body: JSON.stringify({ song_ids: songIDs, num_recommendations: numRecommendations }),
         });
     });
@@ -198,10 +199,10 @@ describe('getRecommendations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
 
         // Act
-        const promise = getRecommendations(songIDs, numRecommendations);
+        const promise = getRecommendations(songIDs, numRecommendations, MOCK_AUTH_TOKEN);
 
         // Assert
-        await expect(promise).rejects.toThrow('Request failed: 400 Bad Request');
+        await expect(promise).rejects.toThrow('Request to /api/recommendations failed: 400 Bad Request');
     });
 
     test('rejects when the API responds with a 500', async () => {
@@ -209,10 +210,10 @@ describe('getRecommendations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 500, 'Internal Server Error'));
 
         // Act
-        const promise = getRecommendations(songIDs, numRecommendations);
+        const promise = getRecommendations(songIDs, numRecommendations, MOCK_AUTH_TOKEN);
 
         // Assert
-        await expect(promise).rejects.toThrow('Request failed: 500 Internal Server Error');
+        await expect(promise).rejects.toThrow('Request to /api/recommendations failed: 500 Internal Server Error');
     });
 });
 
@@ -234,7 +235,7 @@ describe('getPlaylistSongs', () => {
 
         // Assert
         expect(result).toEqual(mockData);
-        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}`));
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}`), expect.anything());
     });
 
     test('rejects when the API responds with a 400', async () => {
@@ -280,7 +281,7 @@ describe('getPlaylistIndex', () => {
 
         // Assert
         expect(result).toEqual(mockData);
-        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/playlists'));
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/playlists'), expect.anything());
     });
 
     test('rejects when the API responds with a 400', async () => {
@@ -324,7 +325,7 @@ describe('getPlaylist', () => {
 
         // Assert
         expect(result).toEqual(mockData);
-        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}/metadata`));
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}/metadata`), expect.anything());
     });
 
     test('rejects when the API responds with a 400', async () => {
@@ -370,7 +371,7 @@ describe('getArtistIndex', () => {
 
         // Assert
         expect(result).toEqual(mockData);
-        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/artists'));
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/artists'), expect.anything());
     });
 
     test('rejects when the API responds with a 400', async () => {
@@ -414,7 +415,7 @@ describe('getArtist', () => {
 
         // Assert
         expect(result).toEqual(mockData);
-        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/artist/${artistId}/metadata`));
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/artist/${artistId}/metadata`), expect.anything());
     });
 
     test('rejects when the API responds with a 400', async () => {
@@ -462,7 +463,7 @@ describe('getArtistSongs', () => {
 
         // Assert
         expect(result).toEqual(mockData);
-        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/artist/${artistId}`));
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/artist/${artistId}`), expect.anything());
     });
 
     test('rejects when the API responds with a 400', async () => {
@@ -518,13 +519,13 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 201, 'Created'));
 
         // Act
-        const result = await createPlaylist(payload);
+        const result = await createPlaylist(payload, MOCK_AUTH_TOKEN);
 
         // Assert
         expect(result).toEqual(mockData);
         expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/playlist'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
             body: JSON.stringify(payload),
         });
     });
@@ -535,7 +536,7 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
 
         // Act
-        const promise = createPlaylist(payload);
+        const promise = createPlaylist(payload, MOCK_AUTH_TOKEN);
 
         // Assert
         await expect(promise).rejects.toThrow('Request to /api/playlist failed: 400 Bad Request');
@@ -547,13 +548,13 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
 
         // Act
-        const result = await updatePlaylist(playlistId, payload);
+        const result = await updatePlaylist(playlistId, payload, MOCK_AUTH_TOKEN);
 
         // Assert
         expect(result).toEqual(mockData);
         expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}`), {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
             body: JSON.stringify(payload),
         });
     });
@@ -563,7 +564,7 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
 
         // Act
-        const promise = updatePlaylist(playlistId, { name: 'Fail' });
+        const promise = updatePlaylist(playlistId, { name: 'Fail' }, MOCK_AUTH_TOKEN);
 
         // Assert
         await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId} failed: 400 Bad Request`);
@@ -574,12 +575,13 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
 
         // Act
-        const result = await deletePlaylist(playlistId);
+        const result = await deletePlaylist(playlistId, MOCK_AUTH_TOKEN);
 
         // Assert
         expect(result).toEqual(mockData);
         expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}`), {
             method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
         });
     });
 
@@ -588,7 +590,7 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
 
         // Act
-        const promise = deletePlaylist(playlistId);
+        const promise = deletePlaylist(playlistId, MOCK_AUTH_TOKEN);
 
         // Assert
         await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId} failed: 400 Bad Request`);
@@ -601,13 +603,13 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 201, 'Created'));
 
         // Act
-        const result = await addSongToPlaylist(playlistId, payload);
+        const result = await addSongToPlaylist(playlistId, payload, MOCK_AUTH_TOKEN);
 
         // Assert
         expect(result).toEqual(mockData);
         expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}/songs`), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
             body: JSON.stringify(payload),
         });
     });
@@ -618,7 +620,7 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
 
         // Act
-        const promise = addSongToPlaylist(playlistId, { song_id: songId });
+        const promise = addSongToPlaylist(playlistId, { song_id: songId }, MOCK_AUTH_TOKEN);
 
         // Assert
         await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId}/songs failed: 400 Bad Request`);
@@ -630,12 +632,13 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
 
         // Act
-        const result = await removeSongFromPlaylist(playlistId, songId);
+        const result = await removeSongFromPlaylist(playlistId, songId, MOCK_AUTH_TOKEN);
 
         // Assert
         expect(result).toEqual(mockData);
         expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}/songs/${songId}`), {
             method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
         });
     });
 
@@ -644,7 +647,7 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
 
         // Act
-        const promise = removeSongFromPlaylist(playlistId, songId);
+        const promise = removeSongFromPlaylist(playlistId, songId, MOCK_AUTH_TOKEN);
 
         // Assert
         await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId}/songs/${songId} failed: 400 Bad Request`);
@@ -656,13 +659,13 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
 
         // Act
-        const result = await moveSongInPlaylist(playlistId, payload);
+        const result = await moveSongInPlaylist(playlistId, payload, MOCK_AUTH_TOKEN);
 
         // Assert
         expect(result).toEqual(mockData);
         expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/playlist/${playlistId}/songs/position`), {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
             body: JSON.stringify(payload),
         });
     });
@@ -672,7 +675,7 @@ describe('Playlist Mutations', () => {
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
 
         // Act
-        const promise = moveSongInPlaylist(playlistId, { song_id: songId, before_song_id: 's-2', after_song_id: 's-3' });
+        const promise = moveSongInPlaylist(playlistId, { song_id: songId, before_song_id: 's-2', after_song_id: 's-3' }, MOCK_AUTH_TOKEN);
 
         // Assert
         await expect(promise).rejects.toThrow(`Request to /api/playlist/${playlistId}/songs/position failed: 400 Bad Request`);
@@ -701,7 +704,7 @@ describe('getLyrics', () => {
         // Assert
         expect(result).toEqual(mockLyrics);
         // Verify that getSongMetadata was called (which means fetch was called with correct URL)
-        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/song/${songId}/metadata`));
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/song/${songId}/metadata`), expect.anything());
     });
 
     test('returns empty array if lyrics are missing', async () => {

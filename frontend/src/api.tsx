@@ -8,9 +8,10 @@
  */
 
 // Imports
-import type { Artist, Song, Playlist, SongMetadata, SongIndexEntry, 
+import type {
+    Artist, Song, Playlist, SongMetadata, SongIndexEntry,
     ArtistIndexEntry, PlaylistIndexEntry, RecommendationResponse,
-    CreatePlaylistPayload, UpdatePlaylistPayload, AddSongsToPlaylistPayload, 
+    CreatePlaylistPayload, UpdatePlaylistPayload, AddSongsToPlaylistPayload,
     MoveSongInPlaylistPayload, LyricLine
 } from './types';
 import { BASE_URL } from './env';
@@ -20,11 +21,15 @@ import { BASE_URL } from './env';
  * Make GET request to the backend API
  * -------------------------------------------------------
  * @param path - The API endpoint path
+ * @param authtoken - Optional authentication token for the request
  * @returns A promise resolving to the JSON response of type T
  * -------------------------------------------------------
  */
-async function getJSON<T>(path: string): Promise<T> {
-    const response = await fetch(`${BASE_URL}${path}`);
+async function getJSON<T>(path: string, authtoken?: string): Promise<T> {
+    const response = await fetch(
+        `${BASE_URL}${path}`,
+        { method: 'GET', headers: authtoken ? { 'Authorization': `Bearer ${authtoken}` } : undefined }
+    );
     if (!response.ok) {
         throw new Error(`Request to ${path} failed: ${response.status} ${response.statusText}`);
     }
@@ -39,13 +44,23 @@ async function getJSON<T>(path: string): Promise<T> {
  * @param path - The API endpoint path
  * @param method - The HTTP method to use
  * @param body - The request body
+ * @param authtoken - The authentication token for the request
  * @returns A promise resolving to the JSON response of type T
  * -------------------------------------------------------
  */
-async function mutateJSON<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown ): Promise<T> {
+async function mutateJSON<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', authtoken?: string, body?: unknown): Promise<T> {
+    if (!authtoken) {
+        throw new Error(`Authentication token is required for ${method} request to ${path}`);
+    }
+    const headers: Record<string, string> = {
+        'Authorization': `Bearer ${authtoken}`
+    };
+    if (body) {
+        headers['Content-Type'] = 'application/json';
+    }
     const response = await fetch(`${BASE_URL}${path}`, {
         method,
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        headers: headers,
         body: body ? JSON.stringify(body) : undefined,
     });
     if (!response.ok) {
@@ -97,23 +112,13 @@ export function streamUrl(songId: string): string {
  * -------------------------------------------------------
  * @param payload - The request payload containing a list of song IDs
  * @param numRecommendations - The number of recommendations to retrieve (default: 15)
+ * @param authtoken - The authentication token for the user requesting recommendations
  * @returns A promise resolving to the list of recommended songs
  * -------------------------------------------------------
  */
-export function getRecommendations(songIds: string[], numRecommendations: number = 15): Promise<RecommendationResponse> {
+export function getRecommendations(songIds: string[], numRecommendations: number = 15, authtoken?: string): Promise<RecommendationResponse> {
     const payload = { song_ids: songIds, num_recommendations: numRecommendations };
-    return fetch(`${BASE_URL}/api/recommendations`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-    }).then((response: Response) => {
-        if (!response.ok) {
-            throw new Error(`Request failed: ${response.status} ${response.statusText}`);
-        }
-        return response.json() as Promise<RecommendationResponse>;
-    });
+    return mutateJSON<RecommendationResponse>('/api/recommendations', 'POST', authtoken ?? '', payload);
 }
 
 /**
@@ -121,22 +126,24 @@ export function getRecommendations(songIds: string[], numRecommendations: number
  * Gets all songs in a playlist 
  * -------------------------------------------------------
  * @param playlistId - The ID of the playlist
+ * @param authtoken - The authentication token for the user requesting the playlist songs
  * @returns A promise resolving to the list of songs in the playlist
  * -------------------------------------------------------
  */
-export function getPlaylistSongs(playlistId: string): Promise<Song[]> {
-    return getJSON<Song[]>(`/api/playlist/${playlistId}`);
+export function getPlaylistSongs(playlistId: string, authtoken?: string): Promise<Song[]> {
+    return getJSON<Song[]>(`/api/playlist/${playlistId}`, authtoken);
 }
 
 /**
  * -------------------------------------------------------
  * Get the index of all playlists
  * -------------------------------------------------------
+ * @param authtoken - The authentication token for the user requesting the playlist index
  * @returns A promise resolving to the list of playlist index entries
  * -------------------------------------------------------
  */
-export function getPlaylistIndex(): Promise<PlaylistIndexEntry[]> {
-    return getJSON<PlaylistIndexEntry[]>('/api/playlists');
+export function getPlaylistIndex(authtoken?: string): Promise<PlaylistIndexEntry[]> {
+    return getJSON<PlaylistIndexEntry[]>('/api/playlists', authtoken);
 }
 
 /**
@@ -145,10 +152,11 @@ export function getPlaylistIndex(): Promise<PlaylistIndexEntry[]> {
  * -------------------------------------------------------
  * @param playlistId - The ID of the playlist
  * @returns A promise resolving to the playlist information
+ * @param authtoken - The authentication token for the user requesting the playlist information
  * -------------------------------------------------------
  */
-export function getPlaylist(playlistId: string): Promise<Playlist> {
-    return getJSON<Playlist>(`/api/playlist/${playlistId}/metadata`);
+export async function getPlaylist(playlistId: string, authtoken?: string): Promise<Playlist> {
+    return getJSON<Playlist>(`/api/playlist/${playlistId}/metadata`, authtoken);
 }
 
 
@@ -157,11 +165,12 @@ export function getPlaylist(playlistId: string): Promise<Playlist> {
  * Creates a new playlist
  * -------------------------------------------------------
  * @param payload - The payload containing the name and description of the new playlist (CreatePlaylistPayload)
+ * @param authtoken - The authentication token for the user creating the playlist
  * @returns A promise resolving to the created playlist
  * -------------------------------------------------------
  */
-export function createPlaylist(payload: CreatePlaylistPayload): Promise<Playlist> {
-    return mutateJSON<Playlist>('/api/playlist', 'POST', payload);
+export function createPlaylist(payload: CreatePlaylistPayload, authtoken: string): Promise<Playlist> {
+    return mutateJSON<Playlist>('/api/playlist', 'POST', authtoken, payload);
 }
 
 
@@ -171,11 +180,12 @@ export function createPlaylist(payload: CreatePlaylistPayload): Promise<Playlist
  * -------------------------------------------------------
  * @param playlistId - The ID of the playlist to update
  * @param payload - The payload containing the updated metadata (UpdatePlaylistPayload)
+ * @param authtoken - The authentication token for the user updating the playlist
  * @returns A promise resolving to the updated playlist
  * -------------------------------------------------------
  */
-export function updatePlaylist(playlistId: string, payload: UpdatePlaylistPayload): Promise<Playlist> {
-    return mutateJSON<Playlist>(`/api/playlist/${playlistId}`, 'PATCH', payload);
+export function updatePlaylist(playlistId: string, payload: UpdatePlaylistPayload, authtoken: string): Promise<Playlist> {
+    return mutateJSON<Playlist>(`/api/playlist/${playlistId}`, 'PATCH', authtoken, payload);
 }
 
 /**
@@ -183,11 +193,12 @@ export function updatePlaylist(playlistId: string, payload: UpdatePlaylistPayloa
  * deletes a playlist
  * -------------------------------------------------------
  * @param playlistId - The ID of the playlist to delete
+ * @param authtoken - The authentication token for the user deleting the playlist
  * @returns A promise resolving to a message confirming the deletion
  * -------------------------------------------------------
  */
-export function deletePlaylist(playlistId: string): Promise<{ message: string }> {
-    return mutateJSON<{ message: string }>(`/api/playlist/${playlistId}`, 'DELETE');
+export function deletePlaylist(playlistId: string, authtoken: string): Promise<{ message: string }> {
+    return mutateJSON<{ message: string }>(`/api/playlist/${playlistId}`, 'DELETE', authtoken);
 }
 
 
@@ -197,11 +208,12 @@ export function deletePlaylist(playlistId: string): Promise<{ message: string }>
  * -------------------------------------------------------
  * @param playlistId - The ID of the playlist to add songs to
  * @param payload - The payload containing song ID (AddSongsToPlaylistPayload)
+ * @param authtoken - The authentication token for the user adding the song to the playlist
  * @returns A promise message confirming the addition of the song to the playlist
  * -------------------------------------------------------
  */
-export function addSongToPlaylist(playlistId: string, payload: AddSongsToPlaylistPayload): Promise<{ message: string }> {
-    return mutateJSON<{ message: string }>(`/api/playlist/${playlistId}/songs`, 'POST', payload);
+export function addSongToPlaylist(playlistId: string, payload: AddSongsToPlaylistPayload, authtoken: string): Promise<{ message: string }> {
+    return mutateJSON<{ message: string }>(`/api/playlist/${playlistId}/songs`, 'POST', authtoken, payload);
 }
 
 /**
@@ -210,11 +222,12 @@ export function addSongToPlaylist(playlistId: string, payload: AddSongsToPlaylis
  * -------------------------------------------------------
  * @param playlistId - The ID of the playlist to remove the song from
  * @param songId - The ID of the song to remove
+ * @param authtoken - The authentication token for the user removing the song from the playlist
  * @returns A promise message confirming the removal of the song from the playlist
  * -------------------------------------------------------
  */
-export function removeSongFromPlaylist(playlistId: string, songId: string): Promise<{ message: string }> {
-    return mutateJSON<{ message: string }>(`/api/playlist/${playlistId}/songs/${songId}`, 'DELETE');
+export function removeSongFromPlaylist(playlistId: string, songId: string, authtoken: string): Promise<{ message: string }> {
+    return mutateJSON<{ message: string }>(`/api/playlist/${playlistId}/songs/${songId}`, 'DELETE', authtoken);
 }
 
 /**
@@ -223,11 +236,12 @@ export function removeSongFromPlaylist(playlistId: string, songId: string): Prom
  * -------------------------------------------------------
  * @param playlistId - The ID of the playlist containing the song
  * @param payload - The payload containing the song ID and new position (MoveSongInPlaylistPayload)
+ * @param authtoken - The authentication token for the user reordering the song within the playlist
  * @returns A promise message confirming the reordering of the song within the playlist
  * -------------------------------------------------------
  */
-export function moveSongInPlaylist(playlistId: string, payload: MoveSongInPlaylistPayload): Promise<{ message: string }> {
-    return mutateJSON<{ message: string }>(`/api/playlist/${playlistId}/songs/position`, 'PATCH', payload);
+export function moveSongInPlaylist(playlistId: string, payload: MoveSongInPlaylistPayload, authtoken: string): Promise<{ message: string }> {
+    return mutateJSON<{ message: string }>(`/api/playlist/${playlistId}/songs/position`, 'PATCH', authtoken, payload);
 }
 
 
