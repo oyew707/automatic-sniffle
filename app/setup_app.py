@@ -8,8 +8,8 @@ Email:   eo2233@nyu.edu
 """
 # Imports
 import os
-from app.server.router import router, verify_request
-from fastapi import FastAPI, Depends
+from app.server.router import router
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .utils.logger import get_logger
 import re
@@ -30,8 +30,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=os.getenv('PROJECT_NAME'),
         redirect_slashes=True,
-        version=os.getenv("APP_VERSION"),
-        # dependencies=[Depends(verify_request)],
+        version=os.getenv("APP_VERSION", "1.0"),
     )
     logger.info("Backend application initialized successfully.")
     frontend_host = re.escape(APP_HOST)

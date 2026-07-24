@@ -201,7 +201,7 @@ class BaseRepositoryTestCase(unittest.TestCase):
         Clear the cache by calling the clear_cache function from the repository module.
         -------------------------------------------------------
         """
-        repo.get_album.cache_clear()
+        repo.get_playlist.cache_clear()
         repo.get_artist.cache_clear()
 
     def track_created_row(self, table_name, row):
@@ -603,7 +603,7 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         inserted_playlist = repo.insert_album(new_playlist)
         self.track_created_row(Playlist.__tablename__, inserted_playlist)
 
-        retrieved_playlist = repo.get_album(album_id=inserted_playlist.playlist_id)
+        retrieved_playlist = repo.get_playlist(album_id=inserted_playlist.playlist_id)
         # Assert
         self.assertIsNotNone(retrieved_playlist)
         self.assertEqual(retrieved_playlist.playlist_id, inserted_playlist.playlist_id)
@@ -618,19 +618,19 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         # Arrange
         non_existent_id = uuid4()
         # Act
-        retrieved_playlist = repo.get_album(album_id=non_existent_id)
+        retrieved_playlist = repo.get_playlist(album_id=non_existent_id)
         # Assert
         self.assertIsNone(retrieved_playlist)
 
-    def test_get_album_requires_id(self):
+    def test_get_playlist_requires_id(self):
         """
         -------------------------------------------------------
-        Test that get_album raises a ValueError when album_id is not provided.
+        Test that get_playlist raises a ValueError when album_id is not provided.
         -------------------------------------------------------
         """
         # Act & Assert
         with self.assertRaises(AssertionError):
-            repo.get_album()
+            repo.get_playlist()
 
     def test_get_playlist_db(self):
         """
@@ -1039,10 +1039,10 @@ class TestCaching(BaseRepositoryTestCase):
 
         self.assertIs(first_call, second_call)
 
-    def test_get_album_cache(self):
+    def test_get_playlist_cache(self):
         """
         -------------------------------------------------------
-        Test that the get_album function caches results and returns the same instance for repeated calls.
+        Test that the get_playlist function caches results and returns the same instance for repeated calls.
         -------------------------------------------------------
         """
         # Arrange
@@ -1056,16 +1056,16 @@ class TestCaching(BaseRepositoryTestCase):
         self.track_created_row(Playlist.__tablename__, inserted_album)
 
         # Act I
-        first_call = repo.get_album(album_id=inserted_album.playlist_id)
+        first_call = repo.get_playlist(album_id=inserted_album.playlist_id)
         # Assert I
-        cache_info = repo.get_album.cache_info()
+        cache_info = repo.get_playlist.cache_info()
         self.assertEqual(cache_info.hits, 0)
         self.assertEqual(cache_info.misses, 1)
 
         # Act II
-        second_call = repo.get_album(album_id=inserted_album.playlist_id)
+        second_call = repo.get_playlist(album_id=inserted_album.playlist_id)
         # Assert II
-        cache_info = repo.get_album.cache_info()
+        cache_info = repo.get_playlist.cache_info()
         self.assertEqual(cache_info.hits, 1)
         self.assertEqual(cache_info.misses, 1)
 
@@ -1102,10 +1102,10 @@ class TestCaching(BaseRepositoryTestCase):
         self.assertEqual(cache_info.hits, 0)  # Cache should be invalidated
         self.assertEqual(cache_info.misses, 1)
 
-    def test_get_album_cache_invalidated_on_insert(self):
+    def test_get_playlist_cache_invalidated_on_insert(self):
         """
         -------------------------------------------------------
-        Test that the get_album cache is invalidated when album is updated.
+        Test that the get_playlist cache is invalidated when album is updated.
         -------------------------------------------------------
         """
         # Arrange
@@ -1119,7 +1119,7 @@ class TestCaching(BaseRepositoryTestCase):
         self.track_created_row(Playlist.__tablename__, inserted_album)
 
         # Act
-        first_call = repo.get_album(album_id=inserted_album.playlist_id)
+        first_call = repo.get_playlist(album_id=inserted_album.playlist_id)
 
         # Update a new album to invalidate the cache
         another_album = self.create_album(
@@ -1127,13 +1127,13 @@ class TestCaching(BaseRepositoryTestCase):
         )
         update_album = repo.insert_album(another_album)
 
-        second_call = repo.get_album(album_id=inserted_album.playlist_id)
+        second_call = repo.get_playlist(album_id=inserted_album.playlist_id)
 
         # Assert
         self.assertEqual(first_call.playlist_id, inserted_album.playlist_id)
         self.assertEqual(second_call.playlist_id, inserted_album.playlist_id)
 
-        cache_info = repo.get_album.cache_info()
+        cache_info = repo.get_playlist.cache_info()
         self.assertEqual(cache_info.hits, 0)  # Cache should be invalidated
         self.assertEqual(cache_info.misses, 1)
 

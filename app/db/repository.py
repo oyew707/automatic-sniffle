@@ -29,6 +29,14 @@ POST_DB = os.getenv("POSTGRES_DB", "music_catalog")
 S3_BUCKET_NAME = "music-catalog"
 
 
+class AccessDeniedError(Exception):
+    """
+    -------------------------------------------------------
+    Custom exception raised when a user is denied access to a resource.
+    -------------------------------------------------------
+    """
+    pass 
+
 def _normalize_uuid(value: Any) -> UUID:
     """
     -------------------------------------------------------
@@ -233,39 +241,39 @@ def get_artist(
 
 
 @lru_cache(maxsize=512)
-def get_album(
-    album_id: Optional[UUID] = None, name: Optional[str] = None
+def get_playlist(
+    playlist_id: Optional[UUID] = None, name: Optional[str] = None
 ) -> Optional[Playlist]:
     """
     -------------------------------------------------------
     Fetches an album from the database by ID or name.
     -------------------------------------------------------
     Parameters:
-       album_id - The ID of the album to fetch (UUID, optional)
-       name - The name of the album to fetch (str, optional)
+       playlist_id - The ID of the playlist to fetch (UUID, optional)
+       name - The name of the playlist to fetch (str, optional)
     Returns:
-       album - The fetched album (Playlist)
+       playlist - The fetched playlist (Playlist)
     -------------------------------------------------------
     """
-    assert album_id or name, "Either album_id or name must be provided"
-    if (album_id is None) == (name is None):
-        raise ValueError("Provide either album_id or name, not both.")
+    assert playlist_id or name, "Either playlist_id or name must be provided"
+    if (playlist_id is None) == (name is None):
+        raise ValueError("Provide either playlist_id or name, not both.")
 
-    if album_id:
-        album_id = _normalize_uuid(album_id)
-        query = "SELECT * FROM playlists WHERE playlist_id = %(album_id)s AND is_album = TRUE"
-        params = {"album_id": album_id}
+    if playlist_id:
+        playlist_id = _normalize_uuid(playlist_id)
+        query = "SELECT * FROM playlists WHERE playlist_id = %(playlist_id)s LIMIT 1"
+        params = {"playlist_id": playlist_id}
     else:
         name = _normalize_text(name)
-        query = "SELECT * FROM playlists WHERE name = %(name)s AND is_album = TRUE"
+        query = "SELECT * FROM playlists WHERE name = %(name)s LIMIT 1"
         params = {"name": name}
-    logger.debug(f"Fetching album with query: {query} and params: {params}")
+    logger.debug(f"Fetching playlist with query: {query} and params: {params}")
     row = _fetch_one(query, params)
     return Playlist(**row) if row else None
 
 
 def get_playlist_db(
-    playlist_id: UUID | None = None, playlist_name: str | None = None
+    user_id, user_role, playlist_id: UUID | None = None, playlist_name: str | None = None
 ) -> Optional[Playlist]:
     """
     -------------------------------------------------------
@@ -294,7 +302,17 @@ def get_playlist_db(
         params = {"playlist_name": playlist_name}
     logger.debug(f"Fetching playlist with query: {query} and params: {params}")
     row = _fetch_one(query, params)
-    return Playlist(**row) if row else None
+    if row:
+        playlist = Playlist(**row)
+        if user_role != "admin" and (user_id not in playlist.user_ids or not playlist.public):
+            logger.warning(
+                f"Access denied for user {user_id} to playlist {playlist.playlist_id}"
+            )
+            raise AccessDeniedError(
+                f"User {user_id} does not have access to playlist {playlist.playlist_id}"
+            )
+        return playlist
+    return None
 
 
 @lru_cache(maxsize=1024)
@@ -376,39 +394,6 @@ def get_songs_by_artist(
     return [Song(**row) for row in rows] if rows else []
 
 
-@lru_cache(maxsize=1024)
-def get_songs_by_album(
-    album_id: UUID | None = None, album_name: str | None = None
-) -> list[Song]:
-    """
-    -------------------------------------------------------
-    Fetches all songs by a given album from the database.
-    -------------------------------------------------------
-    Parameters:
-       album_id - The ID of the album (UUID)
-       album_name - The name of the album (str)
-    Returns:
-       songs - The fetched songs (list[Song])
-    -------------------------------------------------------
-    """
-    assert album_id or album_name, "Either album_id or album_name must be provided"
-    if (album_id is None) == (album_name is None):
-        raise ValueError("Provide either album_id or album_name, not both.")
-
-    if album_name:
-        album = get_album(name=album_name)
-        if not album:
-            logger.warning(f"No album found with name: {album_name}")
-            return []
-        album_id = album.playlist_id
-    album_id = _normalize_uuid(album_id)
-    query = "SELECT * FROM songs WHERE meta->>'album' = %(album_id)s "
-    params = {"album_id": str(album_id)}
-    logger.debug(f"Fetching songs by album with query: {query} and params: {params}")
-    rows = _fetch_all(query, params)
-    return [Song(**row) for row in rows] if rows else []
-
-
 def insert_artist(artist: Artist) -> Optional[Artist]:
     """
     -------------------------------------------------------
@@ -459,9 +444,9 @@ def _upsert_playlist(playlist: Playlist, is_album: bool) -> Optional[Playlist]:
     Inserts or updates a playlist in the database.
     -------------------------------------------------------
     Parameters:
-       album - The album to insert or update (Playlist)
+       playlist - The playlist to insert or update (Playlist)
     Returns:
-       album - The inserted or updated album (Playlist)
+       playlist - The inserted or updated playlist (Playlist)
     -------------------------------------------------------
     """
 
@@ -495,9 +480,9 @@ def _upsert_playlist(playlist: Playlist, is_album: bool) -> Optional[Playlist]:
         },
     )
     logger.info(
-        "Clearing cache for get_album to ensure fresh data is fetched next time."
+        "Clearing cache for get_playlist to ensure fresh data is fetched next time."
     )
-    get_album.cache_clear()  # Clear the cache for get_album to ensure fresh data is fetched next time
+    get_playlist.cache_clear()  # Clear the cache for get_playlist to ensure fresh data is fetched next time
     return Playlist(**row) if row else None
 
 
@@ -564,6 +549,7 @@ def insert_song(song: Song, audio_embedding: list[float]) -> Optional[Song]:
 
 
 def add_song_to_playlist(
+    user_id, user_role,
     song_id: UUID, playlist_id: UUID, position: Optional[int] = None
 ) -> bool:
     """
@@ -571,6 +557,8 @@ def add_song_to_playlist(
     Adds a song to a playlist in the database.
     -------------------------------------------------------
     Parameters:
+       user_id - The ID of the user adding the song (UUID)
+       user_role - The role of the user adding the song (str)
        song_id - The ID of the song to add (UUID)
        playlist_id - The ID of the playlist to add the song to (UUID)
        position - The position of the song in the playlist (int, optional)
@@ -579,10 +567,15 @@ def add_song_to_playlist(
 
     -------------------------------------------------------
     """
-    # TODO: Revisit this Logic
     song_id = _normalize_uuid(song_id)
     playlist_id = _normalize_uuid(playlist_id)
     position = position if position is not None else None
+    
+    # Validate user access to the playlist and playlist existence
+    playlist = get_playlist_db(user_id=user_id, user_role=user_role, playlist_id=playlist_id)
+    if not playlist:
+        logger.error(f"Playlist with ID {playlist_id} not found.")
+        return False
 
     logger.info(
         f"Adding song {song_id} to playlist {playlist_id} at position {position}"
@@ -605,12 +598,13 @@ def add_song_to_playlist(
     return bool(row)
 
 
-def get_song_audio_file(song_id: UUID) -> Optional[bytes]:
+def get_song_audio_file(user_role: str, song_id: UUID) -> Optional[bytes]:
     """
     -------------------------------------------------------
     Fetches the audio file for a given song from the database.
     -------------------------------------------------------
     Parameters:
+       user_role - The role of the user requesting the audio file (str)
        song_id - The ID of the song (UUID)
     Returns:
       audio_file - The audio file for the song (bytes, optional)
@@ -620,7 +614,7 @@ def get_song_audio_file(song_id: UUID) -> Optional[bytes]:
         s3_client = get_s3_client()
         song_id = _normalize_uuid(song_id)
         song = get_song(song_id=song_id)
-        if not song:
+        if not song or ( user_role != "admin" and song.meta.get("license") != "royalty-free" ):
             logger.error(f"Song with ID {song_id} not found in the database.")
             return None
         key = song.meta["object_file"]
@@ -673,17 +667,29 @@ def get_all_artists_index() -> list[dict[str, Any]]:
     rows = _fetch_all("SELECT person_id, username, name FROM artists")
     return rows if rows else []
 
-
-def get_all_playlists_index() -> list[dict[str, Any]]:
+def get_all_playlists_index(user_id: UUID, user_role: str) -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
     Fetches all playlists from the database.
     -------------------------------------------------------
+    Parameters:
+        user_id - The ID of the user requesting the playlists (UUID)
+        user_role - The role of the user requesting the playlists (str)
     Returns:
        playlists - The fetched playlists (list[Playlist])
     -------------------------------------------------------
     """
-    rows = _fetch_all("SELECT playlist_id, name, description FROM playlists")
+    if user_role != "admin":
+        rows = _fetch_all(
+            """
+            SELECT playlist_id, name, description 
+            FROM playlists 
+            WHERE public = TRUE OR %(user_id)s = ANY(user_ids)
+            """,
+            {"user_id": user_id},
+        )
+    else:
+        rows = _fetch_all("SELECT playlist_id, name, description FROM playlists")
     return rows if rows else []
 
 
@@ -692,12 +698,14 @@ def add_song_to_playlist(
 ) -> bool:
     """
     -------------------------------------------------------
-    [Function Description]
+    Adds a song to a playlist in the database.
     -------------------------------------------------------
     Parameters:
-       [parameter name - parameter description (parameter type and constraints)]
+       playlist_id - The ID of the playlist (UUID)
+       song_id - The ID of the song to add (UUID)
+       position - The position to add the song at (str, optional)
     Returns:
-       [return value name - return value description (return value type)]
+       success - True if the song was added successfully, False otherwise (bool)
     -------------------------------------------------------
     """
     song_id = _normalize_uuid(song_id)
@@ -770,6 +778,8 @@ def remove_song_from_playlist(playlist_id: UUID, song_id: UUID) -> bool:
 
 
 def reorder_song_in_playlist(
+    user_id: UUID,
+    user_role: str,
     playlist_id: UUID,
     song_id: UUID,
     before_song_id: Optional[UUID] = None,
@@ -795,6 +805,18 @@ def reorder_song_in_playlist(
     assert (
         before_song_id or after_song_id
     ), "Either before_song_id or after_song_id must be provided"
+    
+    playlist = get_playlist(playlist_id=playlist_id)
+    if not playlist:
+        logger.error(f"Playlist with ID {playlist_id} not found.")
+        return False
+    elif user_role != "admin" and user_id not in playlist.user_ids:
+        logger.error(
+            f"User {user_id} does not have permission to reorder songs in playlist {playlist_id}."
+        )
+        raise AccessDeniedError(
+            f"User {user_id} does not have permission to reorder songs in playlist {playlist_id}."
+        )
 
     playlist_id = _normalize_uuid(playlist_id)
     song_id = _normalize_uuid(song_id)
@@ -870,27 +892,46 @@ def _get_playlist_song_positions(playlist_id: UUID) -> list[dict[str, Any]]:
     return _fetch_all(query, {"playlist_id": playlist_id})
 
 
-def get_songs_in_playlist(playlist_id: UUID) -> list[dict[str, Any]]:
+@lru_cache(maxsize=1024)
+def get_songs_in_playlist(user_id, user_role, playlist_id: UUID, playlist_name: str = None) -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
     Fetches all songs in a given playlist from the database,
     ordered by their position.
     -------------------------------------------------------
     Parameters:
-       playlist_id - The ID of the playlist (UUID)
+        user_id - The ID of the user making the request (UUID)
+        user_role - The role of the user making the request (str)
+        playlist_id - The ID of the playlist (UUID)
+        playlist_name - The name of the playlist (str, optional)
     Returns:
-       songs - The songs in the playlist, ordered by position (list[Song]
+        songs - The songs in the playlist, ordered by position (list[Song])
     -------------------------------------------------------
     """
-    playlist_id = _normalize_uuid(playlist_id)
-    query = """
-        SELECT s.*, ps.position
-        FROM playlist_songs ps
-        JOIN songs s ON ps.song_id = s.song_id
-        WHERE ps.playlist_id = %(playlist_id)s
-        ORDER BY ps.position ASC
-    """
-    params = {"playlist_id": playlist_id}
+    assert playlist_id or playlist_name, "Either playlist_id or playlist_name must be provided"
+    if (playlist_id is None) == (playlist_name is None):
+        raise ValueError("Provide either playlist_id or playlist_name, not both.")
+
+    playlist = get_playlist(name=playlist_name) if playlist_name else get_playlist(playlist_id=playlist_id)
+    playlist_id = _normalize_uuid(playlist.playlist_id)
+    if user_role != "admin" and user_id not in playlist.user_ids and not playlist.public:
+        logger.warning(f"User {user_id} does not have access to playlist {playlist_id}.")
+        raise AccessDeniedError(f"User {user_id} does not have access to playlist {playlist_id}.")
+    
+    if playlist.is_album:
+        album_id = playlist.playlist_id
+        query = "SELECT * FROM songs WHERE meta->>'album' = %(album_id)s "
+        params = {"album_id": str(album_id)}
+    else:
+        query = """
+            SELECT s.*, ps.position
+            FROM playlist_songs ps
+            JOIN songs s ON ps.song_id = s.song_id
+            WHERE ps.playlist_id = %(playlist_id)s
+            ORDER BY ps.position ASC
+        """
+        params = {"playlist_id": playlist_id}
+        
     logger.debug(f"Fetching songs in playlist with query: {query} and params: {params}")
     rows = _fetch_all(query, params)
     return [Song(**row) for row in rows] if rows else []
@@ -927,12 +968,12 @@ def create_playlist(playlist: Playlist) -> Optional[Playlist]:
 def delete_playlist(playlist_id: UUID) -> bool:
     """
     -------------------------------------------------------
-    [Function Description]
+    Deletes a playlist and its associated songs from the database.
     -------------------------------------------------------
     Parameters:
-       [parameter name - parameter description (parameter type and constraints)]
+       playlist_id - The ID of the playlist to delete (UUID)
     Returns:
-       [return value name - return value description (return value type)]
+         success - True if the playlist was deleted successfully, False otherwise (bool)
     -------------------------------------------------------
     """
     playlist_id = _normalize_uuid(playlist_id)

@@ -14,12 +14,12 @@ Email:   eo2233@nyu.edu
 import os
 from app.db.schema import Playlist
 from dotenv import load_dotenv
-from fastapi import APIRouter, status, Response, Request, HTTPException
+from fastapi import APIRouter, status, Response, Request, HTTPException, Depends
 from app.utils.logger import get_logger
 from fastapi.responses import PlainTextResponse, JSONResponse
 from app.db.repository import (
+    AccessDeniedError,
     get_songs_by_artist,
-    get_songs_by_album,
     get_song_audio_file,
     get_song,
     get_playlist_db,
@@ -43,15 +43,18 @@ from app.server.schema import (
     MoveSongInPlaylistRequest,
     UpdatePlaylistRequest,
 )
+from clerk_backend_api import Clerk
+from clerk_backend_api.security.types import AuthenticateRequestOptions
 
 # Constants
+clerk_client = Clerk(bearer_auth=os.getenv("CLERK_SECRET_KEY"))
 WD = os.getcwd()
 load_dotenv()
 logger = get_logger(__name__, "info")
 router = APIRouter()
 
 
-def verify_request(request: Request):
+async def verify_request(request: Request):
     """
     -------------------------------------------------------
     Verify the request has a request ID and is authenticated.
@@ -59,11 +62,19 @@ def verify_request(request: Request):
     Parameters:
       request - incoming request object (Request)
     """
-    if not request.headers.get("X-Request-ID"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Request ID is missing"
-        )
-    # TODO: Add authentication logic here
+    request_state = clerk_client.authenticate_request(
+        request,
+        AuthenticateRequestOptions()
+    )
+    if request_state.is_signed_in:
+        # The 'sub' claim is the user's Clerk ID
+        request.state.user_id = request_state.payload.get("sub")
+        # Optional: Save the whole payload if you need roles/metadata later
+        request.state.user_payload = request_state.payload 
+    else:
+        # Explicitly mark as unauthenticated guest
+        request.state.user_id = None
+        request.state.user_payload = None
     return True
 
 
@@ -115,8 +126,9 @@ def get_robots_txt():
     "/api/playlist/{playlist_id}",
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
+    dependencies=[Depends(verify_request)]
 )
-def get_playlist_songs(playlist_id: str):
+def get_playlist_songs(playlist_id: str, request: Request):
     """
     -------------------------------------------------------
     Retrieve playlist songs in a playlist.
@@ -127,16 +139,26 @@ def get_playlist_songs(playlist_id: str):
       songs - list of songs in the playlist (list of dict)
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
+    user_role = request.state.user_payload.get("role") if request.state.user_payload else None
     try:
         logger.info(
             f"Fetching songs for playlist with ID: {playlist_id}",
         )
-        res = get_songs_by_album(playlist_id)
+        res = get_songs_in_playlist(user_id, user_role, playlist_id)
         if len(res) == 0:
             raise HTTPException(
                 status_code=status.HTTP_501_NOT_IMPLEMENTED,
                 detail="Album not implemented yet",
             )
+    except AccessDeniedError as ade:
+        logger.error(
+            f"Access denied for user {user_id} to playlist {playlist_id}: {str(ade)}"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to the requested playlist",
+        )
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
@@ -156,7 +178,7 @@ def get_playlist_songs(playlist_id: str):
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
 )
-def get_artist_songs(artist_id: str):
+def get_artist_songs(artist_id: str, request: Request):
     """
     -------------------------------------------------------
     Retrieve artist songs.
@@ -196,7 +218,7 @@ def get_artist_songs(artist_id: str):
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
 )
-def get_song_metadata(song_id: str):
+def get_song_metadata(song_id: str, request: Request):
     """
     -------------------------------------------------------
     Retrieve metadata for a specific song.
@@ -235,8 +257,9 @@ def get_song_metadata(song_id: str):
     "/api/playlist/{playlist_id}/metadata",
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
+    dependencies=[Depends(verify_request)]
 )
-def get_playlist_metadata(playlist_id: str):
+def get_playlist_metadata(playlist_id: str, request: Request):
     """
     -------------------------------------------------------
     Retrieve metadata for a specific playlist.
@@ -247,11 +270,13 @@ def get_playlist_metadata(playlist_id: str):
       metadata - dictionary containing playlist metadata (dict)
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
+    user_role = request.state.user_payload.get("role") if request.state.user_payload else None
     try:
         logger.info(
             f"Fetching metadata for playlist with ID: {playlist_id}",
         )
-        res = get_playlist_db(playlist_id=playlist_id)
+        res = get_playlist_db(user_id, user_role, playlist_id)
         if res is None:
             logger.error(
                 f"Playlist with ID {playlist_id} not found",
@@ -259,6 +284,14 @@ def get_playlist_metadata(playlist_id: str):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Playlist not found"
             )
+    except AccessDeniedError as ade:
+        logger.error(
+            f"Access denied for user {user_id} to playlist {playlist_id}: {str(ade)}"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to the requested playlist",
+        )
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
@@ -312,9 +345,10 @@ def get_artist_metadata(artist_id: str):
 
 
 @router.get(
-    "/api/stream/{song_id}", status_code=status.HTTP_200_OK, response_class=Response
+    "/api/stream/{song_id}", status_code=status.HTTP_200_OK, response_class=Response,
+    dependencies=[Depends(verify_request)]
 )
-def get_song_file(song_id: str, response: Response):
+def get_song_file(song_id: str, response: Response, request: Request):
     """
     -------------------------------------------------------
     Retrieve a specific song.
@@ -325,8 +359,9 @@ def get_song_file(song_id: str, response: Response):
       audio_file - binary content of the song (bytes)
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
     try:
-        audio_file = get_song_audio_file(song_id)
+        audio_file = get_song_audio_file(user_id, song_id)
         if audio_file is None:
             logger.error(
                 f"Song with ID {song_id} not found",
@@ -378,9 +413,10 @@ def get_songs_index():
 
 
 @router.get(
-    "/api/playlists", status_code=status.HTTP_200_OK, response_class=JSONResponse
+    "/api/playlists", status_code=status.HTTP_200_OK, response_class=JSONResponse,
+    dependencies=[Depends(verify_request)]
 )
-def get_playlist_index():
+def get_playlist_index(request: Request):
     """
     -------------------------------------------------------
     Retrieve the index of all playlists.
@@ -389,8 +425,10 @@ def get_playlist_index():
       playlists_index - list of all playlists (list of dict)
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
+    user_role = request.state.user_payload.get("role") if request.state.user_payload else None
     try:
-        playlists_index = get_all_playlists_index()
+        playlists_index = get_all_playlists_index(user_id, user_role)
         return playlists_index
     except Exception as e:
         logger.error(
@@ -430,8 +468,9 @@ def get_artist_index():
     "/api/recommendations",
     status_code=status.HTTP_200_OK,
     response_model=RecommendationsResponse,
+    dependencies=[Depends(verify_request)]
 )
-def get_recommendations(payload: RecommendationsRequest) -> RecommendationsResponse:
+def get_recommendations(payload: RecommendationsRequest, request: Request) -> RecommendationsResponse:
     """
     -------------------------------------------------------
     Generate recommendations based on the provided song IDs.
@@ -447,6 +486,13 @@ def get_recommendations(payload: RecommendationsRequest) -> RecommendationsRespo
     logger.info(
         f"Generating recommendations for song IDs: {payload.song_ids} with top_k={payload.num_recommendations}"
     )
+    user_id = request.state.user_id
+    if not user_id:
+        logger.warning("Unauthenticated request for recommendations")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User must be authenticated to get recommendations",
+        )
     try:
         song_ids, _ = content_based_recommendation(
             payload.song_ids, top_k=payload.num_recommendations
@@ -462,31 +508,12 @@ def get_recommendations(payload: RecommendationsRequest) -> RecommendationsRespo
     )
 
 
-@router.post(
-    "/api/auth/login", status_code=status.HTTP_200_OK, response_class=JSONResponse
-)
-def authentication(username: str, password: str):
-    """
-    -------------------------------------------------------
-    [Function Description]
-    -------------------------------------------------------
-    Parameters:
-      [parameter name - parameter description (parameter type and constraints)]
-    Returns:
-      [return value name - return value description (return value type)]
-    -------------------------------------------------------
-    """
-    return {
-        "access_token": "fake_access_token",
-        "refresh_token": "fake_refresh_token",
-        "expires_in": 3600,
-    }
-
 
 @router.post(
-    "/api/user/history", status_code=status.HTTP_200_OK, response_class=JSONResponse
+    "/api/user/history", status_code=status.HTTP_200_OK, response_class=JSONResponse,
+    dependencies=[Depends(verify_request)]
 )
-def get_user_history(username: str):
+def get_user_history(request: Request):
     """
     -------------------------------------------------------
     [Function Description]
@@ -497,14 +524,23 @@ def get_user_history(username: str):
       [return value name - return value description (return value type)]
     -------------------------------------------------------
     """
-    pass
-    return {"history": [], "total_listens": 0}
+    if not request.state.user_id:
+        logger.warning("Unauthenticated request for user history")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User must be authenticated to get history",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="User history endpoint is not implemented yet",
+    )
 
 
 @router.post(
-    "/api/user/preferences", status_code=status.HTTP_200_OK, response_class=Response
+    "/api/user/preferences", status_code=status.HTTP_200_OK, response_class=Response,
+    dependencies=[Depends(verify_request)]
 )
-def generate_song_stream(song_id: str, response: Response):
+def generate_song_stream(song_id: str, response: Response, request: Request):
     """
     -------------------------------------------------------
     [Function Description]
@@ -515,6 +551,14 @@ def generate_song_stream(song_id: str, response: Response):
       [return value name - return value description (return value type)]
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
+    user_role = request.state.user_payload.get("role") if request.state.user_payload else None
+    if not user_id:
+        logger.warning("Unauthenticated request for song stream")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User must be authenticated to generate songs",
+        )
     response.headers["Content-Type"] = "audio/flac"
     response.headers["Content-Disposition"] = f"attachment; filename={song_id}.flac"
     response.headers["Cache-Control"] = "private, max-age=31536000"
@@ -522,9 +566,10 @@ def generate_song_stream(song_id: str, response: Response):
 
 
 @router.post(
-    "/api/playlist", status_code=status.HTTP_201_CREATED, response_class=JSONResponse
+    "/api/playlist", status_code=status.HTTP_201_CREATED, response_class=JSONResponse,
+    dependencies=[Depends(verify_request)]
 )
-def create_playlist_endpoint(payload: CreatePlaylistRequest):
+def create_playlist_endpoint(payload: CreatePlaylistRequest, request: Request):
     """
     -------------------------------------------------------
     Create a new playlist.
@@ -535,11 +580,18 @@ def create_playlist_endpoint(payload: CreatePlaylistRequest):
         playlist - created playlist details (dict)
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
+    if not user_id:
+        logger.warning("Unauthenticated request to create playlist")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User must be authenticated to create a playlist",
+        )
     try:
         playlist = Playlist(
             name=payload.playlist_name,
             description=payload.description,
-            user_ids=payload.user_ids,
+            user_ids=[user_id],
             is_album=False,  # Assuming new playlists are not albums
         )
         created_playlist = create_playlist(playlist)
@@ -563,8 +615,9 @@ def create_playlist_endpoint(payload: CreatePlaylistRequest):
     "/api/playlist/{playlist_id}",
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
+    dependencies=[Depends(verify_request)],
 )
-def update_playlist_metadata_endpoint(playlist_id: str, payload: UpdatePlaylistRequest):
+def update_playlist_metadata_endpoint(playlist_id: str, payload: UpdatePlaylistRequest, request: Request):
     """
     -------------------------------------------------------
     Update metadata for an existing playlist.
@@ -576,8 +629,10 @@ def update_playlist_metadata_endpoint(playlist_id: str, payload: UpdatePlaylistR
         playlist - updated playlist details (dict)
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
+    user_role = request.state.user_payload.get("role") if request.state.user_payload else None
     try:
-        existing_playlist = get_playlist_db(playlist_id)
+        existing_playlist = get_playlist_db(user_id, user_role, playlist_id)
         if existing_playlist is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -600,6 +655,14 @@ def update_playlist_metadata_endpoint(playlist_id: str, payload: UpdatePlaylistR
             )
 
         return updated_playlist.model_dump()
+    except AccessDeniedError as ade:
+        logger.error(
+            f"Access denied for user {user_id} to update playlist {playlist_id}: {str(ade)}"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to update the requested playlist",
+        )
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
@@ -613,8 +676,9 @@ def update_playlist_metadata_endpoint(playlist_id: str, payload: UpdatePlaylistR
     "/api/playlist/{playlist_id}",
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
+    dependencies=[Depends(verify_request)],
 )
-def delete_playlist_endpoint(playlist_id: str):
+def delete_playlist_endpoint(playlist_id: str, request: Request):
     """
     -------------------------------------------------------
     Delete an existing playlist.
@@ -625,8 +689,10 @@ def delete_playlist_endpoint(playlist_id: str):
         message - confirmation message (dict)
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
+    user_role = request.state.user_payload.get("role") if request.state.user_payload else None
     try:
-        existing_playlist = get_playlist_db(playlist_id)
+        existing_playlist = get_playlist_db(user_id, user_role, playlist_id)
         if existing_playlist is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -640,6 +706,14 @@ def delete_playlist_endpoint(playlist_id: str):
 
         delete_playlist(playlist_id)
         return {"message": f"Playlist with ID {playlist_id} has been deleted."}
+    except AccessDeniedError as ade:
+        logger.error(
+            f"Access denied for user {user_id} to delete playlist {playlist_id}: {str(ade)}"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to delete the requested playlist",
+        )
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
@@ -650,46 +724,13 @@ def delete_playlist_endpoint(playlist_id: str):
         )
 
 
-@router.get(
-    "/api/playlist/{playlist_id}/songs",
-    status_code=status.HTTP_200_OK,
-    response_class=JSONResponse,
-)
-def get_songs_in_playlist(playlist_id: str):
-    """
-    -------------------------------------------------------
-    Retrieve all songs in a specific playlist in order.
-    -------------------------------------------------------
-    Parameters:
-        playlist_id - ID of the playlist to retrieve songs from (str)
-    Returns:
-        songs - list of songs in the playlist (list)
-    -------------------------------------------------------
-    """
-    try:
-        playlist = get_playlist_db(playlist_id=playlist_id)
-        if playlist is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Playlist not found"
-            )
-        songs = get_songs_in_playlist(playlist_id)
-    except HTTPException as http_exc:
-        raise http_exc
-    except Exception as e:
-        logger.error(f"Error occurred while fetching playlist songs: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error occurred while fetching playlist songs",
-        )
-    return [song.model_dump() for song in songs]
-
-
 @router.post(
     "/api/playlist/{playlist_id}/songs",
     status_code=status.HTTP_201_CREATED,
     response_class=JSONResponse,
+    dependencies=[Depends(verify_request)],
 )
-def add_song_to_playlist_endpoint(playlist_id: str, payload: AddSongToPlaylistRequest):
+def add_song_to_playlist_endpoint(playlist_id: str, payload: AddSongToPlaylistRequest, request: Request):
     """
     -------------------------------------------------------
     Add a song to a specific playlist at a given position.
@@ -701,8 +742,10 @@ def add_song_to_playlist_endpoint(playlist_id: str, payload: AddSongToPlaylistRe
         message - confirmation message (dict)
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
+    user_role = request.state.user_payload.get("role") if request.state.user_payload else None
     try:
-        playlist = get_playlist_db(playlist_id=playlist_id)
+        playlist = get_playlist_db(user_id, user_role, playlist_id=playlist_id)
         if playlist is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Playlist not found"
@@ -723,6 +766,14 @@ def add_song_to_playlist_endpoint(playlist_id: str, payload: AddSongToPlaylistRe
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to add song to playlist",
             )
+    except AccessDeniedError as ade:
+        logger.error(
+            f"Access denied for user {user_id} to add song to playlist {playlist_id}: {str(ade)}"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to add song to the requested playlist",
+        )
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
@@ -737,8 +788,9 @@ def add_song_to_playlist_endpoint(playlist_id: str, payload: AddSongToPlaylistRe
     "/api/playlist/{playlist_id}/songs/{song_id}",
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
+    dependencies=[Depends(verify_request)],
 )
-def remove_song_from_playlist_endpoint(playlist_id: str, song_id: str):
+def remove_song_from_playlist_endpoint(playlist_id: str, song_id: str, request: Request):
     """
     -------------------------------------------------------
     Remove a song from a specific playlist.
@@ -750,8 +802,10 @@ def remove_song_from_playlist_endpoint(playlist_id: str, song_id: str):
         message - confirmation message (dict)
     -------------------------------------------------------
     """
+    user_id = request.state.user_id
+    user_role = request.state.user_payload.get("role") if request.state.user_payload else None
     try:
-        playlist = get_playlist_db(playlist_id=playlist_id)
+        playlist = get_playlist_db(user_id, user_role, playlist_id=playlist_id)
         if playlist is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Playlist not found"
@@ -767,6 +821,14 @@ def remove_song_from_playlist_endpoint(playlist_id: str, song_id: str):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Song not found in playlist",
             )
+    except AccessDeniedError as ade:
+        logger.error(
+            f"Access denied for user {user_id} to remove song from playlist {playlist_id}: {str(ade)}"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to remove song from the requested playlist",
+        )
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
@@ -781,8 +843,9 @@ def remove_song_from_playlist_endpoint(playlist_id: str, song_id: str):
     "/api/playlist/{playlist_id}/songs/position",
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
+    dependencies=[Depends(verify_request)],
 )
-def reorder_song_endpoint(playlist_id: str, payload: MoveSongInPlaylistRequest):
+def reorder_song_endpoint(playlist_id: str, payload: MoveSongInPlaylistRequest, request: Request):
     """
     -------------------------------------------------------
     Reorder a song within a specific playlist.
@@ -796,6 +859,8 @@ def reorder_song_endpoint(playlist_id: str, payload: MoveSongInPlaylistRequest):
     """
     try:
         new_position = reorder_song_in_playlist(
+            user_id=request.state.user_id,
+            user_role=request.state.user_payload.get("role") if request.state.user_payload else None,
             playlist_id=playlist_id,
             song_id=payload.song_id,
             before_song_id=payload.before_song_id,
@@ -806,6 +871,14 @@ def reorder_song_endpoint(playlist_id: str, payload: MoveSongInPlaylistRequest):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Could not reorder song — check that all song IDs exist in the playlist",
             )
+    except AccessDeniedError as ade:
+        logger.error(
+            f"Access denied for user {request.state.user_id} to reorder song in playlist {playlist_id}: {str(ade)}"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to reorder song in the requested playlist",
+        )
     except HTTPException as http_exc:
         raise http_exc
     except AssertionError as ve:
