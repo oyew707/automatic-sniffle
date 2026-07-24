@@ -21,8 +21,9 @@ from app.db.repository.base_db import (
     upsert_one,
     AccessDeniedError,
     POST_DB,
+    ensure_table_exists,
 )
-from app.db.schema import Playlist, Song
+from app.db.schema import Playlist, PlaylistSong, Song
 from app.db.conn import get_postgres_conn
 from app.utils.logger import get_logger
 from app.utils.song_ordering import next_position, position_between, InsertionError
@@ -30,6 +31,8 @@ from app.utils.song_ordering import next_position, position_between, InsertionEr
 # Constants
 logger = get_logger(__name__, "info")
 register_uuid()
+ensure_table_exists(Playlist)
+ensure_table_exists(PlaylistSong)
 
 
 @lru_cache(maxsize=512)

@@ -10,12 +10,28 @@ Email:   eo2233@nyu.edu
 # Imports
 from pydantic import BaseModel
 import uuid
+from enum import Enum
 from datetime import datetime
 from sqlmodel import Field, SQLModel, Column, Float
 from typing import Optional
 from sqlalchemy.dialects.postgresql import JSONB, ARRAY, UUID as PG_UUID
 
 # Constants
+
+
+class LikeType(str, Enum):
+    """
+    -------------------------------------------------------
+    Enum for the type of like (song or playlist)
+    -------------------------------------------------------
+    Attributes:
+       SONG - Represents a song like
+       PLAYLIST - Represents a playlist like
+    -------------------------------------------------------
+    """
+
+    SONG = "SONG"
+    PLAYLIST = "PLAYLIST"
 
 
 class SongMetadata(BaseModel):
@@ -82,6 +98,7 @@ class Person(SQLModel):
     updated_at: datetime = Field(
         default_factory=datetime.now, sa_column_kwargs={"onupdate": datetime.now}
     )
+
 
 class User(Person, table=True):
     """
@@ -209,6 +226,7 @@ class Embed(SQLModel, table=True):
     model: str = Field(..., index=True, primary_key=True)
     vector: list[float] = Field(..., sa_column=Column(ARRAY(Float)))
 
+
 class PlaylistSong(SQLModel, table=True):
     """
     -------------------------------------------------------
@@ -221,6 +239,7 @@ class PlaylistSong(SQLModel, table=True):
        position - lexicographically sortable position of the song in the playlist (str)
     -------------------------------------------------------
     """
+
     __tablename__ = "playlist_songs"
     __table_args__ = {"extend_existing": True}
     playlist_id: uuid.UUID = Field(
@@ -230,4 +249,29 @@ class PlaylistSong(SQLModel, table=True):
         ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
     )
     added_at: datetime = Field(default_factory=datetime.now)
-    position:str = Field(default=None)
+    position: str = Field(default=None)
+
+
+class UserLike(SQLModel, table=True):
+    """
+    -------------------------------------------------------
+    UserLike model for the database
+    -------------------------------------------------------
+    Attributes:
+       user_id - unique identifier for the user (UUID)
+       target_id - unique identifier for the liked item (UUID)
+       target_type - type of the liked item (LikeType)
+       created_at - timestamp when the like was created (datetime)
+    -------------------------------------------------------
+    """
+
+    __tablename__ = "user_likes"
+    __table_args__ = {"extend_existing": True}
+    user_id: uuid.UUID = Field(
+        ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
+    )
+    target_id: uuid.UUID = Field(
+        ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
+    )
+    target_type: LikeType = Field(..., primary_key=True)
+    created_at: datetime = Field(default_factory=datetime.now)

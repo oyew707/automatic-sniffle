@@ -19,8 +19,9 @@ from app.db.repository import artist_repo
 from app.db.repository import playlist_repo
 from app.db.repository import song_repo
 from app.db.repository import storage as storage_repo
+from app.db.repository import user_repo
 from app.db import conn as conn_module
-from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed, PlaylistSong
+from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed, PlaylistSong, LikeType, UserLike
 import random
 import docker
 import time
@@ -43,6 +44,8 @@ _PK_COLUMNS = {
     Playlist.__tablename__: "playlist_id",
     Song.__tablename__: "song_id",
     Embed.__tablename__: "song_id",
+    PlaylistSong.__tablename__: "playlist_id",
+    UserLike.__tablename__: "user_id",
 }
 AUDIO_EMBEDDING_DIM = 128
 USER_ID = uuid4()
@@ -180,6 +183,7 @@ class BaseRepositoryTestCase(unittest.TestCase):
         repo.ensure_table_exists(Song)
         repo.ensure_table_exists(Embed)
         repo.ensure_table_exists(PlaylistSong)
+        repo.ensure_table_exists(UserLike)
 
         # Clear the cache
         self.clear_cache()
@@ -1520,6 +1524,139 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
         self.assertEqual(result, new_position)
         self.assertEqual(mock_position_between.call_count, 2)
 
+
+class TestUserRepository(BaseRepositoryTestCase):
+    """
+    -------------------------------------------------------
+    Test cases for user repository functions in repository.py
+    -------------------------------------------------------
+    """
+
+    def test_toggle_user_like_add_and_remove(self):
+        """
+        -------------------------------------------------------
+        Test that a user can like and unlike a song successfully.
+        -------------------------------------------------------
+        """
+        # Arrange
+        new_artist = self.create_artist()
+        inserted_artist = artist_repo.insert_artist(new_artist)
+        self.track_created_row(Artist.__tablename__, inserted_artist)
+
+        new_song = self.create_song(artists=[inserted_artist.person_id])
+        inserted_song = song_repo.insert_song(
+            new_song,
+            audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
+        )
+        self.track_created_row(Song.__tablename__, inserted_song)
+        self.track_created_row(
+            Embed.__tablename__, inserted_song
+        )  # Track embedding row for cleanup
+        user_like = UserLike(
+            user_id=USER_ID,
+            target_id=inserted_song.song_id,
+            target_type=LikeType.SONG,
+        )
+
+        # Act: Like the song
+        user_repo.toggle_user_like(
+            user_id=user_like.user_id,
+            target_id=user_like.target_id,
+            target_type=user_like.target_type,
+            should_add=True,
+        )
+        self.track_created_row(UserLike.__tablename__, user_like)
+
+        # Assert: Check if the like was added
+        liked_songs = user_repo.get_user_liked_songs(user_id=USER_ID)
+        self.assertIn(inserted_song.song_id, liked_songs)
+
+        # Act: Unlike the song
+        user_repo.toggle_user_like(
+            user_id=user_like.user_id,
+            target_id=user_like.target_id,
+            target_type=user_like.target_type,
+            should_add=False,
+        )
+
+        # Assert: Check if the like was removed
+        liked_songs_after_unlike = user_repo.get_user_liked_songs(user_id=USER_ID)
+        self.assertNotIn(inserted_song.song_id, liked_songs_after_unlike)
+        
+    def test_get_liked_items_empty(self):
+        """
+        -------------------------------------------------------
+        Test that retrieving liked items for a user with no likes returns an empty list.
+        -------------------------------------------------------
+        """
+        # Act
+        liked_items = user_repo.get_user_liked_songs(user_id=USER_ID)
+        liked_playlists = user_repo.get_user_liked_playlists(user_id=USER_ID)
+
+        # Assert
+        self.assertEqual(liked_items, [])
+        self.assertEqual(liked_playlists, [])
+    
+    def test_get_liked_items_after_like(self):
+        """
+        -------------------------------------------------------
+        Test that retrieving liked items after liking a song returns the correct list.
+        -------------------------------------------------------
+        """
+        # Arrange
+        new_artist = self.create_artist()
+        inserted_artist = artist_repo.insert_artist(new_artist)
+        self.track_created_row(Artist.__tablename__, inserted_artist)
+
+        new_song = self.create_song(artists=[inserted_artist.person_id])
+        inserted_song = song_repo.insert_song(
+            new_song,
+            audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
+        )
+        
+        new_album = self.create_album(artists=[inserted_artist.person_id])
+        inserted_album = playlist_repo.insert_album(new_album)
+        self.track_created_row(Playlist.__tablename__, inserted_album)
+        self.track_created_row(Song.__tablename__, inserted_song)
+        self.track_created_row(
+            Embed.__tablename__, inserted_song
+        )  # Track embedding row for cleanup
+        
+        user_like = UserLike(
+            user_id=USER_ID,
+            target_id=inserted_song.song_id,
+            target_type=LikeType.SONG,
+        )
+        user_like_playlist = UserLike(
+            user_id=USER_ID,
+            target_id=inserted_album.playlist_id,
+            target_type=LikeType.PLAYLIST,
+        )
+
+        # Act
+        user_repo.toggle_user_like(
+            user_id=user_like.user_id,
+            target_id=user_like.target_id,
+            target_type=user_like.target_type,
+            should_add=True,
+        )
+        self.track_created_row(UserLike.__tablename__, user_like)
+        liked_songs = user_repo.get_user_liked_songs(user_id=USER_ID)
+        user_repo.toggle_user_like(
+            user_id=user_like_playlist.user_id,
+            target_id=user_like_playlist.target_id,
+            target_type=user_like_playlist.target_type,
+            should_add=True,
+        )
+        self.track_created_row(UserLike.__tablename__, user_like)
+        liked_playlists = user_repo.get_user_liked_playlists(user_id=USER_ID)
+
+        # Assert
+        self.assertEqual(len(liked_songs), 1)
+        self.assertIn(inserted_song.song_id, liked_songs)
+        self.assertEqual(len(liked_playlists), 1)
+        self.assertIn(inserted_album.playlist_id, liked_playlists)
+        
 
 if __name__ == "__main__":
     unittest.main()

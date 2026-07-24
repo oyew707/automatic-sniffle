@@ -9,8 +9,10 @@ Email:   eo2233@nyu.edu
 # Imports
 import os
 from dotenv import load_dotenv
+from uuid import UUID
 from fastapi import APIRouter, status, Response, Request, HTTPException, Depends
 from fastapi.responses import JSONResponse
+from app.db.schema import LikeType
 from app.utils.logger import get_logger
 from app.utils.recommendations import content_based_recommendation
 from app.server.schema import (
@@ -18,6 +20,7 @@ from app.server.schema import (
     RecommendationsResponse,
 )
 from app.server.security import verify_request
+from app.db.repository.user_repo import toggle_user_like
 
 # Constants
 WD = os.getcwd()
@@ -123,3 +126,52 @@ def generate_song_stream(song_id: str, response: Response, request: Request):
     response.headers["Content-Disposition"] = f"attachment; filename={song_id}.flac"
     response.headers["Cache-Control"] = "private, max-age=31536000"
     yield b""
+
+@router.post(
+    "/api/user/likes/{target_type}/{song_id}", 
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_request)]
+)
+def like_item(target_type: LikeType, song_id: str, request: Request):
+    """
+    -------------------------------------------------------
+    Endpoint to like a song or playlist for the authenticated user.
+    -------------------------------------------------------
+    Parameters:
+      target_type - the type of the item to like (LikeType)
+      song_id - the ID of the song or playlist to like (str)
+      request - the FastAPI request object
+    -------------------------------------------------------
+    """
+    user_id = request.state.user_id
+    if not user_id:
+        logger.warning("Unauthenticated request to like an item")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+    
+    toggle_user_like(UUID(user_id), UUID(song_id), target_type, True)
+    return None
+
+@router.delete(
+    "/api/user/likes/{target_type}/{song_id}", 
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_request)]
+)
+def unlike_item(target_type: LikeType, song_id: str, request: Request):
+    """
+    -------------------------------------------------------
+    Endpoint to unlike a song or playlist for the authenticated user.
+    -------------------------------------------------------
+    Parameters:
+      target_type - the type of the item to unlike (LikeType)
+      song_id - the ID of the song or playlist to unlike (str)
+      request - the FastAPI request object
+    -------------------------------------------------------
+    """
+    user_id = request.state.user_id
+    if not user_id:
+        logger.warning("Unauthenticated request to unlike an item")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+    
+    toggle_user_like(UUID(user_id), UUID(song_id), target_type, False)
+    return None
+
