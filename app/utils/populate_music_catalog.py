@@ -22,7 +22,7 @@ from .genre_classifier import get_genre
 from .recommendations import get_audio_embedding
 from app.db.conn import get_s3_client
 from app.db.repository import (
-    get_album,
+    get_playlist,
     get_artist,
     insert_album,
     insert_artist,
@@ -144,7 +144,7 @@ def get_or_create_album(album_name, artist_ids):
             album - Playlist object from the database (Playlist)
     -------------------------------------------------------
     """
-    album = get_album(name=album_name)
+    album = get_playlist(name=album_name)
     if not album:
         album = insert_album(
             Playlist(
