@@ -8,12 +8,13 @@ Email:   eo2233@nyu.edu
 """
 
 # Imports
+import operator
 from pydantic import BaseModel
 import uuid
 from enum import Enum
 from datetime import datetime
 from sqlmodel import Field, SQLModel, Column, Float
-from typing import Optional
+from typing import Annotated, Dict, Optional
 from sqlalchemy.dialects.postgresql import JSONB, ARRAY, UUID as PG_UUID
 
 # Constants
@@ -112,10 +113,7 @@ class User(Person, table=True):
 
     __tablename__ = "users"
     __table_args__ = {"extend_existing": True}
-    email: str = Field(..., unique=True, index=True)
-    recently_played: Optional[list[uuid.UUID]] = Field(
-        default=[], sa_column=Column(ARRAY(PG_UUID(as_uuid=True)))
-    )
+    recently_played: Optional[list[list]] = Field(default=[], sa_column=Column(JSONB))
 
 
 class Artist(Person, table=True):
@@ -275,3 +273,28 @@ class UserLike(SQLModel, table=True):
     )
     target_type: LikeType = Field(..., primary_key=True)
     created_at: datetime = Field(default_factory=datetime.now)
+
+
+class UserListens(SQLModel, table=True):
+    """
+    -------------------------------------------------------
+    UserListens model for the database
+    -------------------------------------------------------
+    Attributes:
+       user_id - unique identifier for the user (UUID)
+       target_id - unique identifier for the listened item (UUID)
+       target_type - type of the listened item (LikeType)
+       listen_count - number of times the song was listened to (int)
+    -------------------------------------------------------
+    """
+
+    __tablename__ = "user_listens"
+    __table_args__ = {"extend_existing": True}
+    user_id: uuid.UUID = Field(
+        ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
+    )
+    target_id: uuid.UUID = Field(
+        ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
+    )
+    target_type: LikeType = Field(..., primary_key=True)
+    listen_count: Annotated[int, operator.add] = Field(default=1)

@@ -6,15 +6,16 @@ Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
 -------------------------------------------------------
 """
+
 # Imports
 import os
-from app.db.schema import Playlist
+from app.db.repository.user_repo import track_user_listen
+from app.db.schema import LikeType
 from dotenv import load_dotenv
 from fastapi import APIRouter, status, Response, Request, HTTPException, Depends
 from app.utils.logger import get_logger
-from fastapi.responses import PlainTextResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from app.db.repository import (
-
     get_song_audio_file,
     get_song,
     get_all_songs_index,
@@ -27,6 +28,7 @@ WD = os.getcwd()
 load_dotenv()
 logger = get_logger(__name__, "info")
 router = APIRouter()
+
 
 @router.get(
     "/api/song/{song_id}/metadata",
@@ -67,9 +69,12 @@ def get_song_metadata(song_id: str, request: Request):
 
     return res.meta
 
+
 @router.get(
-    "/api/stream/{song_id}", status_code=status.HTTP_200_OK, response_class=Response,
-    dependencies=[Depends(verify_request)]
+    "/api/stream/{song_id}",
+    status_code=status.HTTP_200_OK,
+    response_class=Response,
+    dependencies=[Depends(verify_request)],
 )
 def get_song_file(song_id: str, response: Response, request: Request):
     """
@@ -93,6 +98,14 @@ def get_song_file(song_id: str, response: Response, request: Request):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Song Audio file not found",
             )
+        # Track the listen for the user
+        track_user_listen(
+            user_id=user_id,
+            user_name=request.state.user_name,
+            user_full_name=request.state.full_name,
+            target_id=song_id,
+            target_type=LikeType.SONG,
+        )
     except HTTPException as http_exc:
         raise http_exc
     except Exception as e:
@@ -133,5 +146,3 @@ def get_songs_index():
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching songs index",
         )
-
-

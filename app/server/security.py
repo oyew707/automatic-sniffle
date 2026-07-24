@@ -35,6 +35,16 @@ async def verify_request(request: Request):
         request.state.user_id = request_state.payload.get("sub")
         # Optional: Save the whole payload if you need roles/metadata later
         request.state.user_payload = request_state.payload 
+        try:
+            user_response = clerk_client.users.get_user(request_state.payload.get("sub"))
+            first_name = user_response.first_name if user_response.first_name else ""
+            last_name = user_response.last_name if user_response.last_name else ""
+            request.state.user_name = user_response.username if user_response.username else ""
+            request.state.full_name = f"{first_name or ''} {last_name or ''}".strip()
+        except Exception as e:
+            logger.error(f"Error fetching user details from Clerk: {e}")
+            request.state.user_name = ""
+            request.state.full_name = ""
     else:
         # Explicitly mark as unauthenticated guest
         request.state.user_id = None
