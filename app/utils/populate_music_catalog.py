@@ -21,14 +21,13 @@ from .lyrics_generator import get_lyrics
 from .genre_classifier import get_genre
 from .recommendations import get_audio_embedding
 from app.db.conn import get_s3_client
-from app.db.repository import (
-    get_playlist,
+from app.db.repository.playlist_repo import get_playlist, insert_album
+from app.db.repository.base_db import ensure_table_exists 
+from app.db.repository.artist_repo import (
     get_artist,
-    insert_album,
     insert_artist,
-    insert_song,
-    ensure_table_exists,
 )
+from app.db.repository.song_repo import insert_song
 from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed
 from .logger import get_logger
 

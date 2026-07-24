@@ -10,7 +10,7 @@ Email:   eo2233@nyu.edu
 # Imports
 import os
 from uuid import UUID
-from app.db.repository import get_all_embeddings
+from app.db.repository.song_repo import get_all_embeddings
 from app.utils.logger import get_logger
 import torch
 from torch.distributions import Gumbel

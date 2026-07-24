@@ -14,7 +14,11 @@ import os
 from unittest.mock import MagicMock, patch
 from uuid import uuid4, UUID
 import unittest
-from app.db import repository as repo
+from app.db.repository import base_db as repo
+from app.db.repository import artist_repo
+from app.db.repository import playlist_repo
+from app.db.repository import song_repo
+from app.db.repository import storage as storage_repo
 from app.db import conn as conn_module
 from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed, PlaylistSong
 import random
@@ -166,7 +170,9 @@ class BaseRepositoryTestCase(unittest.TestCase):
         super().setUp()
         # Swap the database to a test database
         self.patch_db = patch.object(repo, "POST_DB", TEST_DB)
+        self.patch_db_playlist = patch.object(playlist_repo, "POST_DB", TEST_DB)
         self.patch_db.start()
+        self.patch_db_playlist.start()
 
         # ensure the test table exists in the test database
         repo.ensure_table_exists(Artist)
@@ -193,6 +199,7 @@ class BaseRepositoryTestCase(unittest.TestCase):
         # Clear the cache
         self.clear_cache()
         self.patch_db.stop()
+        self.patch_db_playlist.stop()
 
         # Call the superclass tearDown method
         super().tearDown()
@@ -203,8 +210,8 @@ class BaseRepositoryTestCase(unittest.TestCase):
         Clear the cache by calling the clear_cache function from the repository module.
         -------------------------------------------------------
         """
-        repo.get_playlist.cache_clear()
-        repo.get_artist.cache_clear()
+        playlist_repo.get_playlist.cache_clear()
+        artist_repo.get_artist.cache_clear()
 
     def track_created_row(self, table_name, row):
         """
@@ -333,7 +340,7 @@ class TestNormalizationHelper(unittest.TestCase):
         # Arrange
         test_uuid = uuid4()
         # Act
-        result = repo._normalize_uuid(test_uuid)
+        result = repo.normalize_uuid(test_uuid)
         # Assert
         self.assertEqual(result, test_uuid)
 
@@ -347,7 +354,7 @@ class TestNormalizationHelper(unittest.TestCase):
         test_uuid = uuid4()
         test_uuid_str = str(test_uuid)
         # Act
-        result = repo._normalize_uuid(test_uuid_str)
+        result = repo.normalize_uuid(test_uuid_str)
         # Assert
         self.assertEqual(result, test_uuid)
 
@@ -361,7 +368,7 @@ class TestNormalizationHelper(unittest.TestCase):
         invalid_uuid_str = "invalid-uuid-string"
         # Act & Assert
         with self.assertRaises(ValueError):
-            repo._normalize_uuid(invalid_uuid_str)
+            repo.normalize_uuid(invalid_uuid_str)
 
     def test_normalize_text_strips_whitespace(self):
         """
@@ -373,7 +380,7 @@ class TestNormalizationHelper(unittest.TestCase):
         test_string = "   Hello, World!   "
         expected_result = "Hello, World!"
         # Act
-        result = repo._normalize_text(test_string)
+        result = repo.normalize_text(test_string)
         # Assert
         self.assertEqual(result, expected_result)
 
@@ -386,7 +393,7 @@ class TestNormalizationHelper(unittest.TestCase):
         # Arrange
         non_string_input = 12345
         # Act
-        res = repo._normalize_text(non_string_input)
+        res = repo.normalize_text(non_string_input)
         # Assert
         self.assertEqual(res, str(non_string_input))
 
@@ -399,7 +406,7 @@ class TestNormalizationHelper(unittest.TestCase):
         # Arrange
         empty_list = []
         # Act
-        result = repo._normalize_uuid_list(empty_list)
+        result = repo.normalize_uuid_list(empty_list)
         # Assert
         self.assertEqual(result, [])
 
@@ -413,7 +420,7 @@ class TestNormalizationHelper(unittest.TestCase):
         uuid_list = [str(uuid4()) for _ in range(5)]
         expected_result = [UUID(u) for u in uuid_list]
         # Act
-        result = repo._normalize_uuid_list(uuid_list)
+        result = repo.normalize_uuid_list(uuid_list)
         # Assert
         self.assertEqual(result, expected_result)
 
@@ -441,7 +448,7 @@ class TestConnectionErrorHandling(unittest.TestCase):
         mock_get_conn.return_value = mock_conn
         # Act & Assert
         with self.assertRaises(RuntimeError):
-            repo._run("SELECT 1")
+            repo.run("SELECT 1")
 
         mock_conn.rollback.assert_called_once()
         mock_conn.commit.assert_not_called()
@@ -462,7 +469,7 @@ class TestConnectionErrorHandling(unittest.TestCase):
         mock_conn.cursor.return_value = mock_cursor
         mock_get_conn.return_value = mock_conn
         # Act
-        result = repo._run("SELECT 1")
+        result = repo.run("SELECT 1")
         # Assert
         mock_conn.commit.assert_called_once()
         mock_conn.close.assert_called_once()
@@ -484,9 +491,9 @@ class TestArtistRepository(BaseRepositoryTestCase):
         # Arrange
         new_artist = self.create_artist()
         # Act
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
-        retrieved_artist = repo.get_artist(artist_id=inserted_artist.person_id)
+        retrieved_artist = artist_repo.get_artist(artist_id=inserted_artist.person_id)
         # Assert
         self.assertIsNotNone(retrieved_artist)
         self.assertEqual(retrieved_artist.person_id, inserted_artist.person_id)
@@ -500,11 +507,11 @@ class TestArtistRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         # Act
-        retrieved_artist = repo.get_artist(username=inserted_artist.username)
+        retrieved_artist = artist_repo.get_artist(username=inserted_artist.username)
         # Assert
         self.assertIsNotNone(retrieved_artist)
         self.assertEqual(retrieved_artist.person_id, inserted_artist.person_id)
@@ -519,7 +526,7 @@ class TestArtistRepository(BaseRepositoryTestCase):
         # Arrange
         non_existent_id = uuid4()
         # Act
-        retrieved_artist = repo.get_artist(artist_id=non_existent_id)
+        retrieved_artist = artist_repo.get_artist(artist_id=non_existent_id)
         # Assert
         self.assertIsNone(retrieved_artist)
 
@@ -531,7 +538,7 @@ class TestArtistRepository(BaseRepositoryTestCase):
         """
         # Act & Assert
         with self.assertRaises(AssertionError):
-            repo.get_artist()
+            artist_repo.get_artist()
 
     def test_insert_artist_update(self):
         """
@@ -541,13 +548,13 @@ class TestArtistRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist(name="Test Artist I")
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
         # Act
         duplicate_artist = self.create_artist(
             id=uuid4(), username=inserted_artist.username, name="Test Artist II"
         )
-        res = repo.insert_artist(duplicate_artist)
+        res = artist_repo.insert_artist(duplicate_artist)
 
         # Assert
         self.assertEqual(res.person_id, inserted_artist.person_id)
@@ -562,13 +569,13 @@ class TestArtistRepository(BaseRepositoryTestCase):
         # Arrange
         new_artist1 = self.create_artist(name="Artist 1")
         new_artist2 = self.create_artist(name="Artist 2")
-        inserted_artist1 = repo.insert_artist(new_artist1)
-        inserted_artist2 = repo.insert_artist(new_artist2)
+        inserted_artist1 = artist_repo.insert_artist(new_artist1)
+        inserted_artist2 = artist_repo.insert_artist(new_artist2)
         self.track_created_row(Artist.__tablename__, inserted_artist1)
         self.track_created_row(Artist.__tablename__, inserted_artist2)
 
         # Act
-        retrieved_artists = repo.get_all_artists_index()
+        retrieved_artists = artist_repo.get_all_artists_index()
 
         # Assert
         retrieved_ids = [artist["person_id"] for artist in retrieved_artists]
@@ -597,15 +604,15 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_playlist = self.create_album(artists=[inserted_artist.person_id])
         # Act
-        inserted_playlist = repo.insert_album(new_playlist)
+        inserted_playlist = playlist_repo.insert_album(new_playlist)
         self.track_created_row(Playlist.__tablename__, inserted_playlist)
 
-        retrieved_playlist = repo.get_playlist(
+        retrieved_playlist = playlist_repo.get_playlist(
             playlist_id=inserted_playlist.playlist_id
         )
         # Assert
@@ -622,7 +629,7 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         # Arrange
         non_existent_id = uuid4()
         # Act
-        retrieved_playlist = repo.get_playlist(playlist_id=non_existent_id)
+        retrieved_playlist = playlist_repo.get_playlist(playlist_id=non_existent_id)
         # Assert
         self.assertIsNone(retrieved_playlist)
 
@@ -634,7 +641,7 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         """
         # Act & Assert
         with self.assertRaises(AssertionError):
-            repo.get_playlist()
+            playlist_repo.get_playlist()
 
     def test_get_playlist_db(self):
         """
@@ -644,15 +651,15 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_playlist = self.create_album(artists=[inserted_artist.person_id])
-        inserted_playlist = repo.insert_album(new_playlist)
+        inserted_playlist = playlist_repo.insert_album(new_playlist)
         self.track_created_row(Playlist.__tablename__, inserted_playlist)
 
         # Act
-        retrieved_playlist = repo.get_playlist_db(
+        retrieved_playlist = playlist_repo.get_playlist_db(
             user_id=USER_ID,
             user_role=USER_ROLE,
             playlist_id=inserted_playlist.playlist_id,
@@ -672,7 +679,7 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         # Arrange
         non_existent_id = uuid4()
         # Act
-        retrieved_playlist = repo.get_playlist_db(
+        retrieved_playlist = playlist_repo.get_playlist_db(
             user_id=USER_ID, user_role=USER_ROLE, playlist_id=non_existent_id
         )
         # Assert
@@ -686,7 +693,7 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         """
         # Act & Assert
         with self.assertRaises(AssertionError):
-            repo.get_playlist_db(user_id=USER_ID, user_role=USER_ROLE)
+            playlist_repo.get_playlist_db(user_id=USER_ID, user_role=USER_ROLE)
 
     def test_get_all_playlist_index(self):
         """
@@ -696,7 +703,7 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_playlist1 = self.create_album(
@@ -705,13 +712,13 @@ class TestPlaylistRepository(BaseRepositoryTestCase):
         new_playlist2 = self.create_album(
             artists=[inserted_artist.person_id], name="Playlist 2"
         )
-        inserted_playlist1 = repo.insert_album(new_playlist1)
-        inserted_playlist2 = repo.insert_album(new_playlist2)
+        inserted_playlist1 = playlist_repo.insert_album(new_playlist1)
+        inserted_playlist2 = playlist_repo.insert_album(new_playlist2)
         self.track_created_row(Playlist.__tablename__, inserted_playlist1)
         self.track_created_row(Playlist.__tablename__, inserted_playlist2)
 
         # Act
-        retrieved_playlists = repo.get_all_playlists_index(
+        retrieved_playlists = playlist_repo.get_all_playlists_index(
             user_id=USER_ID, user_role=USER_ROLE
         )
 
@@ -742,12 +749,12 @@ class TestSongRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_song = self.create_song(artists=[inserted_artist.person_id])
         # Act
-        inserted_song = repo.insert_song(
+        inserted_song = song_repo.insert_song(
             new_song,
             audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
         )
@@ -757,7 +764,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         )  # Track embedding row for cleanup
 
         # Assert
-        all_embeddings = repo.get_all_embeddings()
+        all_embeddings = song_repo.get_all_embeddings()
         song_embedding = next(
             (
                 e
@@ -778,11 +785,11 @@ class TestSongRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_album = self.create_album(artists=[inserted_artist.person_id])
-        inserted_album = repo.insert_album(new_album)
+        inserted_album = playlist_repo.insert_album(new_album)
         self.track_created_row(Playlist.__tablename__, inserted_album)
 
         song_titles = ["Song 1", "Song 2", "Song 3"]
@@ -797,7 +804,7 @@ class TestSongRepository(BaseRepositoryTestCase):
 
         # Act
         inserted_songs = [
-            repo.insert_song(
+            song_repo.insert_song(
                 song,
                 audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
             )
@@ -822,7 +829,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         # Arrange
         non_existent_id = uuid4()
         # Act
-        retrieved_song = repo.get_song(song_id=non_existent_id)
+        retrieved_song = song_repo.get_song(song_id=non_existent_id)
         # Assert
         self.assertIsNone(retrieved_song)
 
@@ -834,7 +841,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         """
         # Act & Assert
         with self.assertRaises(AssertionError):
-            repo.get_song()
+            song_repo.get_song()
 
     def test_songs_in_album(self):
         """
@@ -844,11 +851,11 @@ class TestSongRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_album = self.create_album(artists=[inserted_artist.person_id])
-        inserted_album = repo.insert_album(new_album)
+        inserted_album = playlist_repo.insert_album(new_album)
         self.track_created_row(Playlist.__tablename__, inserted_album)
 
         song_titles = ["Song A", "Song B", "Song C"]
@@ -862,7 +869,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         ]
 
         inserted_songs = [
-            repo.insert_song(
+            song_repo.insert_song(
                 song,
                 audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
             )
@@ -875,7 +882,7 @@ class TestSongRepository(BaseRepositoryTestCase):
             )  # Track embedding row for cleanup
 
         # Act
-        retrieved_songs = repo.get_songs_in_playlist(
+        retrieved_songs = playlist_repo.get_songs_in_playlist(
             user_id=USER_ID, user_role=USER_ROLE, playlist_id=inserted_album.playlist_id
         )
 
@@ -892,7 +899,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         # Arrange
         non_existent_album_id = uuid4()
         # Act
-        retrieved_songs = repo.get_songs_in_playlist(
+        retrieved_songs = playlist_repo.get_songs_in_playlist(
             user_id=USER_ID, user_role=USER_ROLE, playlist_id=non_existent_album_id
         )
         # Assert
@@ -906,7 +913,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         song_titles = ["Song X", "Song Y", "Song Z"]
@@ -916,7 +923,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         ]
 
         inserted_songs = [
-            repo.insert_song(
+            song_repo.insert_song(
                 song,
                 audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
             )
@@ -928,7 +935,7 @@ class TestSongRepository(BaseRepositoryTestCase):
                 Embed.__tablename__, song
             )  # Track embedding row for cleanup
         # Act
-        retrieved_songs = repo.get_songs_by_artist(artist_id=inserted_artist.person_id)
+        retrieved_songs = artist_repo.get_songs_by_artist(artist_id=inserted_artist.person_id)
 
         # Assert
         retrieved_titles = [song.title for song in retrieved_songs]
@@ -943,7 +950,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         # Arrange
         non_existent_artist_id = uuid4()
         # Act
-        retrieved_songs = repo.get_songs_by_artist(artist_id=non_existent_artist_id)
+        retrieved_songs = artist_repo.get_songs_by_artist(artist_id=non_existent_artist_id)
         # Assert
         self.assertEqual(retrieved_songs, [])
 
@@ -955,7 +962,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         song_titles = ["Song X", "Song Y", "Song Z"]
@@ -968,7 +975,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         ]
 
         inserted_songs = [
-            repo.insert_song(
+            song_repo.insert_song(
                 song,
                 audio_embedding=embedding,
             )
@@ -981,7 +988,7 @@ class TestSongRepository(BaseRepositoryTestCase):
             )  # Track embedding row for cleanup
 
         # Act
-        embeddings = repo.get_all_embeddings()
+        embeddings = song_repo.get_all_embeddings()
 
         # Assert
         embedding_song_ids = [str(e["song_id"]) for e in embeddings]
@@ -997,7 +1004,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         """
         # Arrange
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         song_titles = ["Song 1", "Song 2", "Song 3"]
@@ -1007,7 +1014,7 @@ class TestSongRepository(BaseRepositoryTestCase):
         ]
 
         inserted_songs = [
-            repo.insert_song(
+            song_repo.insert_song(
                 song,
                 audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
             )
@@ -1019,7 +1026,7 @@ class TestSongRepository(BaseRepositoryTestCase):
                 Embed.__tablename__, song
             )  # Track embedding row for cleanup
         # Act
-        retrieved_songs = repo.get_all_songs_index()
+        retrieved_songs = song_repo.get_all_songs_index()
 
         # Assert
         retrieved_titles = [song.title for song in retrieved_songs]
@@ -1048,20 +1055,20 @@ class TestCaching(BaseRepositoryTestCase):
         # Arrange
         self.clear_cache()
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         # Act I
-        first_call = repo.get_artist(artist_id=inserted_artist.person_id)
+        first_call = artist_repo.get_artist(artist_id=inserted_artist.person_id)
         # Assert I
-        cache_info = repo.get_artist.cache_info()
+        cache_info = artist_repo.get_artist.cache_info()
         self.assertEqual(cache_info.hits, 0)
         self.assertEqual(cache_info.misses, 1)
 
         # Act II
-        second_call = repo.get_artist(artist_id=inserted_artist.person_id)
+        second_call = artist_repo.get_artist(artist_id=inserted_artist.person_id)
         # Assert II
-        cache_info = repo.get_artist.cache_info()
+        cache_info = artist_repo.get_artist.cache_info()
         self.assertEqual(cache_info.hits, 1)
         self.assertEqual(cache_info.misses, 1)
 
@@ -1076,24 +1083,24 @@ class TestCaching(BaseRepositoryTestCase):
         # Arrange
         self.clear_cache()
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_album = self.create_album(artists=[inserted_artist.person_id])
-        inserted_album = repo.insert_album(new_album)
+        inserted_album = playlist_repo.insert_album(new_album)
         self.track_created_row(Playlist.__tablename__, inserted_album)
 
         # Act I
-        first_call = repo.get_playlist(playlist_id=inserted_album.playlist_id)
+        first_call = playlist_repo.get_playlist(playlist_id=inserted_album.playlist_id)
         # Assert I
-        cache_info = repo.get_playlist.cache_info()
+        cache_info = playlist_repo.get_playlist.cache_info()
         self.assertEqual(cache_info.hits, 0)
         self.assertEqual(cache_info.misses, 1)
 
         # Act II
-        second_call = repo.get_playlist(playlist_id=inserted_album.playlist_id)
+        second_call = playlist_repo.get_playlist(playlist_id=inserted_album.playlist_id)
         # Assert II
-        cache_info = repo.get_playlist.cache_info()
+        cache_info = playlist_repo.get_playlist.cache_info()
         self.assertEqual(cache_info.hits, 1)
         self.assertEqual(cache_info.misses, 1)
 
@@ -1108,25 +1115,25 @@ class TestCaching(BaseRepositoryTestCase):
         # Arrange
         self.clear_cache()
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         # Act
-        first_call = repo.get_artist(artist_id=inserted_artist.person_id)
+        first_call = artist_repo.get_artist(artist_id=inserted_artist.person_id)
 
         # Update a new artist to invalidate the cache
         another_artist = self.create_artist(
             username=new_artist.username, name="Another Artist"
         )
-        update_artist = repo.insert_artist(another_artist)
+        update_artist = artist_repo.insert_artist(another_artist)
 
-        second_call = repo.get_artist(artist_id=inserted_artist.person_id)
+        second_call = artist_repo.get_artist(artist_id=inserted_artist.person_id)
 
         # Assert
         self.assertEqual(first_call.person_id, inserted_artist.person_id)
         self.assertEqual(second_call.person_id, inserted_artist.person_id)
 
-        cache_info = repo.get_artist.cache_info()
+        cache_info = artist_repo.get_artist.cache_info()
         self.assertEqual(cache_info.hits, 0)  # Cache should be invalidated
         self.assertEqual(cache_info.misses, 1)
 
@@ -1139,29 +1146,29 @@ class TestCaching(BaseRepositoryTestCase):
         # Arrange
         self.clear_cache()
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_album = self.create_album(artists=[inserted_artist.person_id])
-        inserted_album = repo.insert_album(new_album)
+        inserted_album = playlist_repo.insert_album(new_album)
         self.track_created_row(Playlist.__tablename__, inserted_album)
 
         # Act
-        first_call = repo.get_playlist(playlist_id=inserted_album.playlist_id)
+        first_call = playlist_repo.get_playlist(playlist_id=inserted_album.playlist_id)
 
         # Update a new album to invalidate the cache
         another_album = self.create_album(
             artists=[inserted_artist.person_id], name="Another Album"
         )
-        update_album = repo.insert_album(another_album)
+        update_album = playlist_repo.insert_album(another_album)
 
-        second_call = repo.get_playlist(playlist_id=inserted_album.playlist_id)
+        second_call = playlist_repo.get_playlist(playlist_id=inserted_album.playlist_id)
 
         # Assert
         self.assertEqual(first_call.playlist_id, inserted_album.playlist_id)
         self.assertEqual(second_call.playlist_id, inserted_album.playlist_id)
 
-        cache_info = repo.get_playlist.cache_info()
+        cache_info = playlist_repo.get_playlist.cache_info()
         self.assertEqual(cache_info.hits, 0)  # Cache should be invalidated
         self.assertEqual(cache_info.misses, 1)
 
@@ -1173,7 +1180,7 @@ class TestS3Interactions(BaseRepositoryTestCase):
     -------------------------------------------------------
     """
 
-    @patch("app.db.repository.get_s3_client")
+    @patch("app.db.repository.storage.get_s3_client")
     def test_get_object_success(self, mock_get_s3):
         """
         -------------------------------------------------------
@@ -1188,11 +1195,11 @@ class TestS3Interactions(BaseRepositoryTestCase):
         mock_get_s3.return_value = mock_s3
 
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_song = self.create_song(artists=[inserted_artist.person_id])
-        inserted_song = repo.insert_song(
+        inserted_song = song_repo.insert_song(
             new_song,
             audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
         )
@@ -1200,14 +1207,14 @@ class TestS3Interactions(BaseRepositoryTestCase):
         self.track_created_row(Embed.__tablename__, inserted_song)
 
         # Act
-        result = repo.get_song_audio_file(
+        result = storage_repo.get_song_audio_file(
             user_role=USER_ROLE, song_id=inserted_song.song_id
         )
 
         # Assert
         self.assertEqual(result, b"fake audio data stream")
         mock_s3.get_object.assert_called_once_with(
-            Bucket=repo.S3_BUCKET_NAME, Key=new_song.meta.object_file
+            Bucket=storage_repo.S3_BUCKET_NAME, Key=new_song.meta.object_file
         )
 
     def test_get_object_song_not_found(self):
@@ -1220,14 +1227,14 @@ class TestS3Interactions(BaseRepositoryTestCase):
         non_existent_song_id = uuid4()
 
         # Act
-        result = repo.get_song_audio_file(
+        result = storage_repo.get_song_audio_file(
             user_role=USER_ROLE, song_id=non_existent_song_id
         )
 
         # Assert
         self.assertIsNone(result)
 
-    @patch("app.db.repository.get_s3_client")
+    @patch("app.db.repository.storage.get_s3_client")
     def test_get_object_audio_file_error(self, mock_get_s3):
         """
         -------------------------------------------------------
@@ -1238,23 +1245,23 @@ class TestS3Interactions(BaseRepositoryTestCase):
         mock_s3 = MagicMock()
         mock_get_s3.return_value = mock_s3
         error_response = {"Error": {"Code": "AccessDenied"}}
-        mock_s3.get_object.side_effect = repo.ClientError(
+        mock_s3.get_object.side_effect = storage_repo.ClientError(
             error_response=error_response, operation_name="GetObject"
         )
 
         new_artist = self.create_artist()
-        inserted_artist = repo.insert_artist(new_artist)
+        inserted_artist = artist_repo.insert_artist(new_artist)
         self.track_created_row(Artist.__tablename__, inserted_artist)
 
         new_song = self.create_song(artists=[inserted_artist.person_id])
-        inserted_song = repo.insert_song(
+        inserted_song = song_repo.insert_song(
             new_song,
             audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
         )
 
         # Act & Assert
-        with self.assertRaises(repo.ClientError):
-            repo.get_song_audio_file(user_role=USER_ROLE, song_id=inserted_song.song_id)
+        with self.assertRaises(storage_repo.ClientError):
+            storage_repo.get_song_audio_file(user_role=USER_ROLE, song_id=inserted_song.song_id)
 
 
 class TestPlaylistSongOperations(BaseRepositoryTestCase):
@@ -1272,7 +1279,7 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
         """
         super().setUp()
         self.new_artist = self.create_artist()
-        self.inserted_artist = repo.insert_artist(self.new_artist)
+        self.inserted_artist = artist_repo.insert_artist(self.new_artist)
         self.track_created_row(Artist.__tablename__, self.inserted_artist)
 
         playlist = Playlist(
@@ -1283,7 +1290,7 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
             is_album=False,
             public=True,
         )
-        self.playlist = repo.create_playlist(playlist)
+        self.playlist = playlist_repo.create_playlist(playlist)
         self.track_created_row(Playlist.__tablename__, self.playlist)
 
     def _create_and_insert_song(self, title="Test Song"):
@@ -1295,7 +1302,7 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
         new_song = self.create_song(
             artists=[self.inserted_artist.person_id], title=title
         )
-        inserted_song = repo.insert_song(
+        inserted_song = song_repo.insert_song(
             new_song,
             audio_embedding=[random.random() for _ in range(AUDIO_EMBEDDING_DIM)],
         )
@@ -1320,15 +1327,15 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
             is_album=False,
             public=True,
         )
-        created_playlist = repo.create_playlist(new_playlist)
+        created_playlist = playlist_repo.create_playlist(new_playlist)
         self.track_created_row(Playlist.__tablename__, created_playlist)
 
         # Act deletion
-        result = repo.delete_playlist(playlist_id=created_playlist.playlist_id)
+        result = playlist_repo.delete_playlist(playlist_id=created_playlist.playlist_id)
 
         # Assert deletion
         self.assertTrue(result)
-        deleted_playlist = repo.get_playlist_db(
+        deleted_playlist = playlist_repo.get_playlist_db(
             user_id=self.inserted_artist.person_id,
             user_role=USER_ROLE,
             playlist_id=created_playlist.playlist_id,
@@ -1346,12 +1353,12 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
         song2 = self._create_and_insert_song(title="Song B")
 
         # Act
-        add1 = repo.add_song_to_playlist(
+        add1 = playlist_repo.add_song_to_playlist(
             playlist_id=self.playlist.playlist_id,
             song_id=song1.song_id,
             position=None,  # Let the system determine the position
         )
-        add2 = repo.add_song_to_playlist(
+        add2 = playlist_repo.add_song_to_playlist(
             playlist_id=self.playlist.playlist_id,
             song_id=song2.song_id,
             position=None,  # Let the system determine the position
@@ -1361,7 +1368,7 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
         self.assertTrue(add1)
         self.assertTrue(add2)
 
-        playlist_songs = repo._get_playlist_song_positions(
+        playlist_songs = playlist_repo._get_playlist_song_positions(
             playlist_id=self.playlist.playlist_id
         )
         self.assertEqual(len(playlist_songs), 2)
@@ -1377,18 +1384,18 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
         """
         # Arrange
         song = self._create_and_insert_song(title="Song to Remove")
-        repo.add_song_to_playlist(
+        playlist_repo.add_song_to_playlist(
             playlist_id=self.playlist.playlist_id, song_id=song.song_id, position=None
         )
 
         # Act
-        remove_result = repo.remove_song_from_playlist(
+        remove_result = playlist_repo.remove_song_from_playlist(
             playlist_id=self.playlist.playlist_id, song_id=song.song_id
         )
 
         # Assert
         self.assertTrue(remove_result)
-        playlist_songs = repo._get_playlist_song_positions(
+        playlist_songs = playlist_repo._get_playlist_song_positions(
             playlist_id=self.playlist.playlist_id
         )
         self.assertNotIn(song.song_id, [s["song_id"] for s in playlist_songs])
@@ -1404,18 +1411,18 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
         song2 = self._create_and_insert_song(title="Song 2")
         song3 = self._create_and_insert_song(title="Song 3")
 
-        repo.add_song_to_playlist(
+        playlist_repo.add_song_to_playlist(
             playlist_id=self.playlist.playlist_id, song_id=song1.song_id, position=None
         )
-        repo.add_song_to_playlist(
+        playlist_repo.add_song_to_playlist(
             playlist_id=self.playlist.playlist_id, song_id=song2.song_id, position=None
         )
-        repo.add_song_to_playlist(
+        playlist_repo.add_song_to_playlist(
             playlist_id=self.playlist.playlist_id, song_id=song3.song_id, position=None
         )
 
         # Act: Move song3 to the first position
-        move_result = repo.reorder_song_in_playlist(
+        move_result = playlist_repo.reorder_song_in_playlist(
             user_id=USER_ID,
             user_role=USER_ROLE,
             playlist_id=self.playlist.playlist_id,
@@ -1426,7 +1433,7 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
 
         # Assert
         self.assertIsNotNone(move_result)
-        playlist_songs = repo._get_playlist_song_positions(
+        playlist_songs = playlist_repo._get_playlist_song_positions(
             playlist_id=self.playlist.playlist_id
         )
         # Expected order: Song 1, Song 3, Song 2
@@ -1443,12 +1450,12 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
         # Arrange
         songs = [self._create_and_insert_song(title=f"Song {i}") for i in range(5)]
         for song in songs:
-            repo.add_song_to_playlist(
+            playlist_repo.add_song_to_playlist(
                 playlist_id=self.playlist.playlist_id,
                 song_id=song.song_id,
                 position=None,
             )
-        move_result = repo.reorder_song_in_playlist(
+        move_result = playlist_repo.reorder_song_in_playlist(
             user_id=USER_ID,
             user_role=USER_ROLE,
             playlist_id=self.playlist.playlist_id,
@@ -1456,18 +1463,18 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
             after_song_id=songs[1].song_id,
             before_song_id=songs[0].song_id,
         )
-        initial_positions = repo._get_playlist_song_positions(
+        initial_positions = playlist_repo._get_playlist_song_positions(
             playlist_id=self.playlist.playlist_id
         )
 
         # Act
-        rebalance_result = repo.playlist_rebalance(
+        rebalance_result = playlist_repo.playlist_rebalance(
             playlist_id=self.playlist.playlist_id
         )
 
         # Assert
         self.assertTrue(rebalance_result)
-        playlist_songs = repo._get_playlist_song_positions(
+        playlist_songs = playlist_repo._get_playlist_song_positions(
             playlist_id=self.playlist.playlist_id
         )
         for i, s in enumerate(songs):
@@ -1477,7 +1484,7 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
 
         self.assertNotIn(move_result, [s["position"] for s in playlist_songs])
 
-    @patch("app.db.repository.position_between")
+    @patch("app.db.repository.playlist_repo.position_between")
     def test_reorder_triggers_rebalance(self, mock_position_between):
         """
         -------------------------------------------------------
@@ -1488,19 +1495,19 @@ class TestPlaylistSongOperations(BaseRepositoryTestCase):
         song1 = self._create_and_insert_song("Song A")
         song2 = self._create_and_insert_song("Song B")
 
-        repo.add_song_to_playlist(self.playlist.playlist_id, song1.song_id)
-        repo.add_song_to_playlist(self.playlist.playlist_id, song2.song_id)
+        playlist_repo.add_song_to_playlist(self.playlist.playlist_id, song1.song_id)
+        playlist_repo.add_song_to_playlist(self.playlist.playlist_id, song2.song_id)
 
         new_position = "a0b1c2"
         mock_position_between.side_effect = [
-            repo.InsertionError("No space"),
+            playlist_repo.InsertionError("No space"),
             new_position,
         ]
 
         # Act
-        with patch("app.db.repository.playlist_rebalance") as mock_rebalance:
+        with patch("app.db.repository.playlist_repo.playlist_rebalance") as mock_rebalance:
             mock_rebalance.return_value = True
-            result = repo.reorder_song_in_playlist(
+            result = playlist_repo.reorder_song_in_playlist(
                 user_id=USER_ID,
                 user_role=USER_ROLE,
                 playlist_id=self.playlist.playlist_id,
