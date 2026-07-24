@@ -855,6 +855,7 @@ def reorder_song_in_playlist(
         # Retry the operation recursively
         if not recursive:
             return reorder_song_in_playlist(
+                user_id, user_role,
                 playlist_id, song_id, before_song_id, after_song_id, recursive=True
             )
         else:
@@ -913,6 +914,9 @@ def get_songs_in_playlist(user_id, user_role, playlist_id: UUID, playlist_name: 
         raise ValueError("Provide either playlist_id or playlist_name, not both.")
 
     playlist = get_playlist(name=playlist_name) if playlist_name else get_playlist(playlist_id=playlist_id)
+    if not playlist:
+        logger.warning(f"Playlist not found with ID: {playlist_id} or name: {playlist_name}")
+        return []
     playlist_id = _normalize_uuid(playlist.playlist_id)
     if user_role != "admin" and user_id not in playlist.user_ids and not playlist.public:
         logger.warning(f"User {user_id} does not have access to playlist {playlist_id}.")
