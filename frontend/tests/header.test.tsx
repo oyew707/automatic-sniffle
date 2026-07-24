@@ -52,9 +52,9 @@ const ARTISTS = [
   { person_id: 'a1', name: 'Queen' },
 ];
 
-const NORMALIZED_SONGS = SONGS.map((s) => ({ id: s.song_id, name: s.title, type: 'song' }));
-const NORMALIZED_PLAYLISTS = PLAYLISTS.map((p) => ({ id: p.playlist_id, name: p.name, type: 'playlist' }));
-const NORMALIZED_ARTISTS = ARTISTS.map((a) => ({ id: a.person_id, name: a.name, type: 'artist' }));
+const NORMALIZED_SONGS = SONGS.map((s) => ({ id: s.song_id, name: s.title, type: 'songs', owners: s.artist_names }));
+const NORMALIZED_PLAYLISTS = PLAYLISTS.map((p) => ({ id: p.playlist_id, name: p.name, type: 'playlists' }));
+const NORMALIZED_ARTISTS = ARTISTS.map((a) => ({ id: a.person_id, name: a.name, type: 'artists' }));
 const ALL_ITEMS = [...NORMALIZED_SONGS, ...NORMALIZED_PLAYLISTS, ...NORMALIZED_ARTISTS];
 
 const defaultProps = {
@@ -255,7 +255,7 @@ describe('Header Component', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Bohemian Rhapsody')).toBeInTheDocument();
-        expect(screen.getByText('song')).toBeInTheDocument();
+        expect(screen.getByText('songs')).toBeInTheDocument();
       });
     });
 
@@ -293,7 +293,7 @@ describe('Header Component', () => {
       renderHeader();
 
       await waitFor(() => {
-        expect(screen.getByText('playlist')).toBeInTheDocument();
+        expect(screen.getByText('playlists')).toBeInTheDocument();
         expect(screen.getByText('Chill Vibes')).toBeInTheDocument();
       });
     });

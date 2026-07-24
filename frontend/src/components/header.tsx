@@ -14,13 +14,14 @@ import { SignInButton, UserButton, useUser } from '@clerk/clerk-react';
 import { useTrieSearch } from '../hooks/trieSearch';
 import automatic_sniffle_logo from '../assets/automatic_sniffle.png';
 import { getSongIndex, getPlaylistIndex, getArtistIndex } from '../api';
-import type { SongIndexEntry, PlaylistIndexEntry, ArtistIndexEntry} from '../types';
+import type { SongIndexEntry, PlaylistIndexEntry, ArtistIndexEntry, HeaderItemType } from '../types';
 
 // Constants
-interface HeaderItem {
+export interface HeaderItem {
   id: string;
   name: string;
-  type: 'song' | 'playlist' | 'artist';
+  type: HeaderItemType;
+  owners?: string[];
 }
 
 interface HeaderProps {
@@ -55,19 +56,20 @@ export function Header({ onMenuClick, onSelectItem }: HeaderProps) {
         const normalizedSongs: HeaderItem[] = songs.map((s: SongIndexEntry) => ({
           id: s.song_id,
           name: s.title,
-          type: 'song',
+          type: 'songs',
+          owners: s.artist_names || [],
         }));
 
         const normalizedPlaylists: HeaderItem[] = playlists.map((p: PlaylistIndexEntry) => ({
           id: p.playlist_id,
           name: p.name,
-          type: 'playlist',
+          type: 'playlists',
         }));
 
         const normalizedArtists: HeaderItem[] = artists.map((a: ArtistIndexEntry) => ({
           id: a.person_id,
           name: a.name,
-          type: 'artist',
+          type: 'artists',
         }));
 
         setSearchItems([...normalizedSongs, ...normalizedPlaylists, ...normalizedArtists]);

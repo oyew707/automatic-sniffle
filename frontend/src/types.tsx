@@ -7,14 +7,6 @@
  * -------------------------------------------------------
  */
 
-export interface ArtistIndexEntry {
-  person_id: string;
-  name: string;
-}
-export interface PlaylistIndexEntry {
-  playlist_id: string;
-  name: string;
-}
 export interface SongIndexEntry {
   song_id: string;
   title: string;
@@ -63,7 +55,7 @@ export interface RecommendationResponse {
   algorithm: string;
 }
 
-export type TabKey = 'songs' | 'playlists' | 'artists';
+export type HeaderItemType = 'songs' | 'playlists' | 'artists';
 
 export interface CreatePlaylistPayload {
   name: string;

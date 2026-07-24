@@ -20,10 +20,20 @@ import { QueuePanel }        from './components/queuePanel';
 import { HomePage }          from './views/homePage';
 import { ExplorePage }       from './views/explorePage';
 import { LibraryPage }       from './views/libraryPage';
+import { ArtistPage }        from './views/artistPage';
+import { PlaylistPage }      from './views/playlistpage';
+import type { HeaderItemType } from './types';
 import { useState } from 'react';
+import { getSongMetadata } from './api';
 import './App.css'
 
-
+// Constants
+type HeaderItem = {
+  id: string;
+  name: string;
+  type: HeaderItemType;
+  owners?: string[];
+}
 
 
 /**
@@ -34,7 +44,14 @@ import './App.css'
  * -------------------------------------------------------
  */
 function ActiveView() {
-  const { activeView } = usePlayerStore();
+  const { activeView, activePage } = usePlayerStore();
+
+  // Playlist / artist pages override the sidebar-driven view
+  if (activePage.kind === 'artist') {
+    return <ArtistPage artistId={activePage.id} />;
+  } else if (activePage.kind === 'playlist') {
+    return <PlaylistPage playlistId={activePage.id} />;
+  }
   const views = { home: <HomePage />, explore: <ExplorePage />, library: <LibraryPage /> };
   return (
     <AnimatePresence mode="wait">
@@ -60,12 +77,35 @@ function ActiveView() {
  */
 function Layout() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const { playSong, setPlayerOpen, setActivePage, recentlyPlayed } = usePlayerStore();
+
+  function handleSelectHeaderItem(item: HeaderItem) {
+    if (item.type === 'artists') {
+      // Open artist page
+      setActivePage({ kind: 'artist', id: item.id });
+    } else if (item.type === 'playlists') {
+      // Open playlist page
+      setActivePage({ kind: 'playlist', id: item.id });
+    } else {
+      // For songs, play the song and open the player
+      const cachedSong = recentlyPlayed.find(s => s.song_id === item.id);
+      if (cachedSong) {
+        playSong(cachedSong, { kind: 'catalog' });
+      } else {
+        getSongMetadata(item.id).then(metadata => {
+          playSong({ song_id: item.id, title: item.name, artist_names: item.owners || [], meta: metadata }, { kind: 'catalog' });
+        });
+      }
+      setPlayerOpen(true);
+
+    }
+  }
 
   return (
     <div className="app-shell">
       <Sidebar isMobileOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)}/>
       <div className="app-content">
-        <Header onMenuClick={() => setIsMobileOpen(prev => !prev)} />
+        <Header onMenuClick={() => setIsMobileOpen(prev => !prev)} onSelectItem={handleSelectHeaderItem} />
         <main className="app-main">
           <ActiveView />
         </main>

@@ -17,6 +17,10 @@ import type { Song } from '../types';
 export type ViewKey = 'home' | 'explore' | 'library';
 export type LibraryTab = 'playlists' | 'liked' | 'liked-playlists';
 
+export type ActivePage =
+  | { kind: 'view'; view: ViewKey }
+  | { kind: 'playlist'; id: string }
+  | { kind: 'artist'; id: string };
 export type PlaySource =
     | { kind: 'artist'; artistId: string; songs: Song[] }
     | { kind: 'playlist'; playlistId: string; songs: Song[] }
@@ -36,6 +40,7 @@ interface PlayerStore {
     playerOpen: boolean;       // fullscreen portal player
     queueOpen: boolean;        // queue side-panel
     lyricsVisible: boolean;
+    activePage: ActivePage;
 
     // ── Library ───────────────────────────────────────────
     likedSongIds: Set<string>;
@@ -56,6 +61,7 @@ interface PlayerStore {
     setPlayerOpen: (v: boolean) => void;
     setQueueOpen: (v: boolean) => void;
     setLyricsVisible: (v: boolean) => void;
+    setActivePage: (p: ActivePage) => void;
 
     toggleLike: (songId: string) => void;
     isLiked: (songId: string) => boolean;
@@ -85,6 +91,7 @@ export const usePlayerStore = create<PlayerStore>()(
             lyricsVisible: false,
             likedSongIds: new Set<string>(),
             recentlyPlayed: [],
+            activePage: { kind: 'view', view: 'home' },
 
             // ── Playback actions ──────────────────────────────
             playSong: (song, source, incomingQueue = []) => {
@@ -148,6 +155,7 @@ export const usePlayerStore = create<PlayerStore>()(
             setPlayerOpen: (v) => set({ playerOpen: v }),
             setQueueOpen: (v) => set({ queueOpen: v }),
             setLyricsVisible: (v) => set({ lyricsVisible: v }),
+            setActivePage: (p) => set({ activePage: p }),
 
             // ── Library actions ───────────────────────────────
             toggleLike: (songId) =>
@@ -169,6 +177,8 @@ export const usePlayerStore = create<PlayerStore>()(
                 likedSongIds: [...s.likedSongIds],
                 recentlyPlayed: s.recentlyPlayed,
                 activeView: s.activeView,
+                activePage: s.activePage,
+                
             }),
            merge: (persisted: unknown, current) => {
                 const p = persisted as {
