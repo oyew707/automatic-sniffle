@@ -8,22 +8,22 @@
  */
 
 // Imports
-import { ClerkProvider } from '@clerk/clerk-react';
+import { ClerkProvider, useAuth } from '@clerk/clerk-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CLERK_PUBLISHABLE_KEY } from './env';
 import { usePlayerStore } from './store/playerStore';
-import { Sidebar }           from './components/sidebar';
-import { Header }            from './components/header';
-import { FullscreenPlayer }  from './components/fullscreenPlayer';
-import { MiniPlayer }        from './components/miniPlayer';
-import { QueuePanel }        from './components/queuePanel';
-import { HomePage }          from './views/homePage';
-import { ExplorePage }       from './views/explorePage';
-import { LibraryPage }       from './views/libraryPage';
-import { ArtistPage }        from './views/artistPage';
-import { PlaylistPage }      from './views/playlistpage';
+import { Sidebar } from './components/sidebar';
+import { Header } from './components/header';
+import { FullscreenPlayer } from './components/fullscreenPlayer';
+import { MiniPlayer } from './components/miniPlayer';
+import { QueuePanel } from './components/queuePanel';
+import { HomePage } from './views/homePage';
+import { ExplorePage } from './views/explorePage';
+import { LibraryPage } from './views/libraryPage';
+import { ArtistPage } from './views/artistPage';
+import { PlaylistPage } from './views/playlistpage';
 import type { HeaderItemType } from './types';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { getSong } from './api';
 import './App.css'
 
@@ -44,7 +44,7 @@ type HeaderItem = {
  * -------------------------------------------------------
  */
 function ActiveView() {
-  const { activeView, activePage } = usePlayerStore();
+  const { activePage } = usePlayerStore();
 
   // Playlist / artist pages override the sidebar-driven view
   if (activePage.kind === 'artist') {
@@ -56,13 +56,13 @@ function ActiveView() {
   return (
     <AnimatePresence mode="wait">
       <motion.div
-        key={activeView}
+        key={activePage.view}
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -12 }}
         transition={{ duration: 0.2 }}
       >
-        {views[activeView]}
+        {views[activePage.view]}
       </motion.div>
     </AnimatePresence>
   );
@@ -77,7 +77,19 @@ function ActiveView() {
  */
 function Layout() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const { playSong, setPlayerOpen, setActivePage, recentlyPlayed } = usePlayerStore();
+  const { playSong, setPlayerOpen, setActivePage, recentlyPlayed, setAuthToken } = usePlayerStore();
+
+  const { getToken, isSignedIn } = useAuth();
+
+  useEffect(() => {
+    if (isSignedIn) {
+      getToken({ template: 'music' }).then(token => {
+        setAuthToken(token);
+      });
+    } else {
+      setAuthToken(null);
+    }
+  }, [isSignedIn, getToken, setAuthToken]);
 
   function handleSelectHeaderItem(item: HeaderItem) {
     if (item.type === 'artists') {
@@ -103,7 +115,7 @@ function Layout() {
 
   return (
     <div className="app-shell">
-      <Sidebar isMobileOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)}/>
+      <Sidebar isMobileOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)} />
       <div className="app-content">
         <Header onMenuClick={() => setIsMobileOpen(prev => !prev)} onSelectItem={handleSelectHeaderItem} />
         <main className="app-main">

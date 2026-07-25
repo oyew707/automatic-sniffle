@@ -58,7 +58,7 @@ export interface RecommendationResponse {
 export type HeaderItemType = 'songs' | 'playlists' | 'artists';
 
 export interface CreatePlaylistPayload {
-  name: string;
+  playlist_name: string;
   description: string;
   public: boolean;
 }

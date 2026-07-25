@@ -9,7 +9,7 @@
 
 // Imports
 import { motion } from 'framer-motion';
-import { useUser, useAuth } from '@clerk/clerk-react';
+import { useUser } from '@clerk/clerk-react';
 import { usePlayerStore } from '../store/playerStore';
 import type { Song } from '../types';
 import { useEffect } from 'react';
@@ -46,17 +46,12 @@ function greeting() {
  */
 export function HomePage() {
   const { user } = useUser();
-  const { recentlyPlayed, playSong, fetchRecentlyPlayed, setAuthToken } = usePlayerStore();
-  const { getToken } = useAuth();
+  const { recentlyPlayed, playSong, fetchRecentlyPlayed } = usePlayerStore();
 
   // Fetch recently played songs if not already loaded
   useEffect(() => {
-    getToken().then(async (t: string | null) => {
-      const tokenVal = t ?? '';
-      setAuthToken(tokenVal);
-      await fetchRecentlyPlayed();
-    });
-  }, []);
+    fetchRecentlyPlayed();
+  }, [fetchRecentlyPlayed]);
 
   return (
     <motion.div

@@ -8,7 +8,6 @@
  */
 
 // Imports
-import { useAuth } from "@clerk/clerk-react";
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bookmark, Play, MoreHorizontal } from 'lucide-react';
@@ -31,7 +30,7 @@ interface PlaylistPageProps {
  * -------------------------------------------------------
  */
 export function PlaylistPage({ playlistId }: PlaylistPageProps) {
-  const { playSong, addToQueue, isLiked, toggleLike, setAuthToken, fetchLikedSongs, fetchLikedPlaylists } = usePlayerStore();
+  const { playSong, addToQueue, isLiked, toggleLike, fetchLikedSongs, fetchLikedPlaylists } = usePlayerStore();
 
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
   const [songs, setSongs] = useState<Song[]>([]);
@@ -39,28 +38,30 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const { getToken } = useAuth();
   let liked = isLiked(playlistId, 'playlist');
 
   useEffect(() => {
-    getToken().then(async (t: string | null) => {
-      const tokenVal = t ?? '';
-      const [pl, sgs] = await Promise.all([
-        getPlaylist(playlistId, tokenVal),
-        getPlaylistSongs(playlistId, tokenVal)
-      ]);
-      setPlaylist(pl);
-      setSongs(sgs);
+    const loadPlaylist = async () => {
+      try {
+        const [pl, sgs] = await Promise.all([
+          getPlaylist(playlistId),
+          getPlaylistSongs(playlistId)
+        ]);
+        setPlaylist(pl);
+        setSongs(sgs);
 
-      // Check if playlist is liked
-      setAuthToken(tokenVal);
-      fetchLikedPlaylists();
-      fetchLikedSongs();
-      liked = isLiked(playlistId, 'playlist');
-    })
-      .catch(() => setError('Failed to load playlist.'))
-      .finally(() => setLoading(false));
-  }, [playlistId, getToken]);
+        // Refresh liked songs and playlists to ensure the like status is up-to-date
+        await fetchLikedSongs();
+        await fetchLikedPlaylists();
+      } catch (e) {
+        setError('Failed to load playlist.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadPlaylist();
+  }, [playlistId]);
 
   // Close menu on outside click
   useEffect(() => {
@@ -93,11 +94,7 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
   }
 
   function handleToggleLike() {
-    getToken().then(async (t: string | null) => {
-      const tokenVal = t ?? '';
-      setAuthToken(tokenVal);
-      toggleLike(playlistId, 'playlist');
-    });
+    toggleLike(playlistId, 'playlist');
   }
 
   const year = playlist

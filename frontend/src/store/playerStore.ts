@@ -38,7 +38,6 @@ interface PlayerStore {
     authToken: string | null;
 
     // ── UI State ──────────────────────────────────────────
-    activeView: ViewKey;
     libraryTab: LibraryTab;
     playerOpen: boolean;       // fullscreen portal player
     queueOpen: boolean;        // queue side-panel
@@ -65,7 +64,6 @@ interface PlayerStore {
     fetchRecentlyPlayed: () => Promise<void>;
 
     setAuthToken: (token: string | null) => void;
-    setActiveView: (v: ViewKey) => void;
     setLibraryTab: (t: LibraryTab) => void;
     setPlayerOpen: (v: boolean) => void;
     setQueueOpen: (v: boolean) => void;
@@ -94,7 +92,6 @@ export const usePlayerStore = create<PlayerStore>()(
             isPlaying: false,
             source: null,
             authToken: null,
-            activeView: 'home',
             libraryTab: 'playlists',
             playerOpen: false,
             queueOpen: false,
@@ -165,7 +162,6 @@ export const usePlayerStore = create<PlayerStore>()(
                 }),
 
             // ── UI actions ────────────────────────────────────
-            setActiveView: (v: ViewKey) => set({ activeView: v }),
             setLibraryTab: (t: LibraryTab) => set({ libraryTab: t }),
             setPlayerOpen: (v: boolean) => set({ playerOpen: v }),
             setQueueOpen: (v: boolean) => set({ queueOpen: v }),
@@ -250,7 +246,6 @@ export const usePlayerStore = create<PlayerStore>()(
                 likedSongIds: [...s.likedSongIds],
                 likedPlaylistIds: [...s.likedPlaylistIds],
                 recentlyPlayed: s.recentlyPlayed,
-                activeView: s.activeView,
                 activePage: s.activePage,
                 authToken: s.authToken,
             }),
@@ -259,7 +254,7 @@ export const usePlayerStore = create<PlayerStore>()(
                     likedPlaylistIds: string[];
                     likedSongIds: string[];
                     recentlyPlayed: Song[];
-                    activeView: ViewKey;
+                    activePage: ActivePage;
                     authToken: string | null;
                 };
                 return {

@@ -52,7 +52,6 @@ class CreatePlaylistRequest(BaseModel):
          is_public - A boolean indicating if the playlist is public (bool, optional)
       -------------------------------------------------------
       """
-      user_ids: list[UUID]
       playlist_name: str
       description: str | None = None
       is_public: bool | None = True
@@ -93,7 +92,6 @@ class UpdatePlaylistRequest(BaseModel):
       Schema for the request to update a playlist's details
       -------------------------------------------------------
       Attributes:
-         playlist_id - The ID of the playlist to be updated (UUID)
          name - The new name for the playlist (str, optional)
          description - The new description for the playlist (str, optional)
          is_public - A boolean indicating if the playlist should be public (bool, optional)  
@@ -102,3 +100,4 @@ class UpdatePlaylistRequest(BaseModel):
       name: str | None = None
       description: str | None = None
       is_public: bool | None = None
+      user_ids: List[UUID] | None = None

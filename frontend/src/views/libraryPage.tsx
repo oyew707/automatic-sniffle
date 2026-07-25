@@ -110,7 +110,7 @@ function PlaylistsPanel() {
       alert("Please sign in to perform this action.");
       return;
     }
-    await createPlaylist({ name: newName.trim(), description: '', public: false }, token);
+    await createPlaylist({ playlist_name: newName.trim(), description: '', public: false }, token);
     setNewName(''); setCreating(false);
     reload();
   };
