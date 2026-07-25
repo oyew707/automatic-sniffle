@@ -8,6 +8,7 @@ Email:   eo2233@nyu.edu
 """
 # Imports
 from functools import lru_cache
+import os
 from typing import Any, Optional
 from uuid import UUID
 from psycopg2.extras import Json, register_uuid

@@ -89,7 +89,7 @@ function Layout() {
     } else {
       setAuthToken(null);
     }
-  }, [isSignedIn, getToken, setAuthToken]);
+  }, []);
 
   function handleSelectHeaderItem(item: HeaderItem) {
     if (item.type === 'artists') {

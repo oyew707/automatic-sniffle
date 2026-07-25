@@ -7,6 +7,7 @@ Email:   eo2233@nyu.edu
 -------------------------------------------------------
 """
 # Imports
+import os
 from typing import Optional
 from uuid import UUID
 from psycopg2.extras import register_uuid

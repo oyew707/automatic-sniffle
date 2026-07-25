@@ -10,11 +10,9 @@ Email:   eo2233@nyu.edu
 # Imports
 from datetime import datetime
 import os
-import re
 from uuid import uuid4
 import numpy as np
 import json
-import pandas as pd
 import argparse
 import librosa
 from .lyrics_generator import get_lyrics
