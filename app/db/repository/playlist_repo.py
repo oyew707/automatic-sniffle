@@ -80,6 +80,8 @@ def get_playlist_db(
     Fetches a playlist from the database by ID.
     -------------------------------------------------------
     Parameters:
+       user_id - The ID of the user making the request (str)
+       user_role - The role of the user making the request (str)
        playlist_id - The ID of the playlist to fetch (UUID)
        playlist_name - The name of the playlist to fetch (str)
     Returns:
@@ -175,7 +177,7 @@ def add_song_to_playlist(
     Adds a song to a playlist in the database.
     -------------------------------------------------------
     Parameters:
-       user_id - The ID of the user adding the song (UUID)
+       user_id - The ID of the user adding the song (str)
        user_role - The role of the user adding the song (str)
        song_id - The ID of the song to add (UUID)
        playlist_id - The ID of the playlist to add the song to (UUID)
@@ -218,13 +220,13 @@ def add_song_to_playlist(
     return bool(row)
 
 
-def get_all_playlists_index(user_id: UUID, user_role: str) -> list[dict[str, Any]]:
+def get_all_playlists_index(user_id: str, user_role: str) -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
     Fetches all playlists from the database.
     -------------------------------------------------------
     Parameters:
-        user_id - The ID of the user requesting the playlists (UUID)
+        user_id - The ID of the user requesting the playlists (str)
         user_role - The role of the user requesting the playlists (str)
     Returns:
        playlists - The fetched playlists (list[Playlist])
@@ -329,7 +331,7 @@ def remove_song_from_playlist(playlist_id: UUID, song_id: UUID) -> bool:
 
 
 def reorder_song_in_playlist(
-    user_id: UUID,
+    user_id: str,
     user_role: str,
     playlist_id: UUID,
     song_id: UUID,
@@ -344,6 +346,8 @@ def reorder_song_in_playlist(
     to move to the start or end of the playlist.
     -------------------------------------------------------
     Parameters:
+        user_id - The ID of the user making the request (str)
+        user_role - The role of the user making the request (str)
         playlist_id - The ID of the playlist (UUID)
         song_id - The ID of the song to move (UUID)
         before_song_id - The ID of the song that should come after the moved song (UUID, optional)
@@ -451,7 +455,7 @@ def _get_playlist_song_positions(playlist_id: UUID) -> list[dict[str, Any]]:
 
 @lru_cache(maxsize=1024)
 def get_songs_in_playlist(
-    user_id, user_role, playlist_id: UUID, playlist_name: str = None
+    user_id: str, user_role: str, playlist_id: UUID, playlist_name: str = None
 ) -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
@@ -459,7 +463,7 @@ def get_songs_in_playlist(
     ordered by their position.
     -------------------------------------------------------
     Parameters:
-        user_id - The ID of the user making the request (UUID)
+        user_id - The ID of the user making the request (str)
         user_role - The role of the user making the request (str)
         playlist_id - The ID of the playlist (UUID)
         playlist_name - The name of the playlist (str, optional)

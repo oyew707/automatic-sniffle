@@ -89,8 +89,11 @@ def get_song_file(song_id: str, response: Response, request: Request):
     -------------------------------------------------------
     """
     user_id = request.state.user_id
+    user_role = (
+        request.state.user_payload.get("role") if request.state.user_payload else None
+    )
     try:
-        audio_file = get_song_audio_file(user_id, song_id)
+        audio_file = get_song_audio_file(user_role, song_id)
         if audio_file is None:
             logger.error(
                 f"Song with ID {song_id} not found",

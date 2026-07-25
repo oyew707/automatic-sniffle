@@ -100,4 +100,4 @@ class UpdatePlaylistRequest(BaseModel):
       name: str | None = None
       description: str | None = None
       is_public: bool | None = None
-      user_ids: List[UUID] | None = None
+      user_ids: List[str] | None = None

@@ -515,7 +515,7 @@ describe('Playlist Mutations', () => {
     const songId = 'song-1';
     test('creates a playlist on success', async () => {
         // Arrange
-        const payload = { name: 'New Playlist', description: 'A new one', public: true };
+        const payload = { playlist_name: 'New Playlist', description: 'A new one', public: true };
         const mockData = { id: 'new-p', ...payload };
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 201, 'Created'));
 
@@ -533,7 +533,7 @@ describe('Playlist Mutations', () => {
 
     test('rejects when the API responds with a 400', async () => {
         // Arrange
-        const payload = { name: 'New Playlist', description: 'A new one', public: true };
+        const payload = { playlist_name: 'New Playlist', description: 'A new one', public: true };
         mockFetch.mockResolvedValueOnce(mockResponse(null, false, 400, 'Bad Request'));
 
         // Act

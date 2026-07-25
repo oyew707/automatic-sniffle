@@ -13,6 +13,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/jest-globals';
 import App from '../src/App';
+import type { ActivePage } from '../src/store/playerStore';
 
 
 declare module '@jest/expect' {
@@ -24,6 +25,10 @@ declare module '@jest/expect' {
 
 jest.mock('@clerk/clerk-react', () => ({
   ClerkProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useUser: jest.fn(() => ({ isSignedIn: false })),
+  useAuth: jest.fn(() => ({ isSignedIn: false, getToken: jest.fn() })),
+  SignInButton: () => <button>Sign In</button>,
+  UserButton: () => <button>User</button>,
 }));
 
 jest.mock('../src/env', () => ({
@@ -77,11 +82,11 @@ jest.mock('../src/api', () => ({
 }));
 
 const mockStore = {
-  activeView: 'home' as 'home' | 'explore' | 'library',
-  activePage: { kind: 'none' } as { kind: string; id?: string },
+  activePage: { kind: 'view', view: 'home' } as ActivePage,
   playSong: jest.fn(),
   setPlayerOpen: jest.fn(),
   setActivePage: jest.fn(),
+  setAuthToken: jest.fn(),
   recentlyPlayed: [],
 };
 
@@ -92,8 +97,7 @@ jest.mock('../src/store/playerStore', () => ({
 describe('App', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockStore.activeView = 'home';
-    mockStore.activePage = { kind: 'none' };
+    mockStore.activePage = { kind: 'view', view: 'home' };
   });
 
   // --- Smoke test ---
@@ -111,19 +115,19 @@ describe('App', () => {
 
   describe('ActiveView', () => {
     test('renders HomePage when activeView is "home"', () => {
-      mockStore.activeView = 'home';
+      mockStore.activePage = { kind: 'view', view: 'home' };
       render(<App />);
       expect(screen.getByTestId('home-page')).toBeInTheDocument();
     });
 
     test('renders ExplorePage when activeView is "explore"', () => {
-      mockStore.activeView = 'explore';
+      mockStore.activePage = { kind: 'view', view: 'explore' };
       render(<App />);
       expect(screen.getByTestId('explore-page')).toBeInTheDocument();
     });
 
     test('renders LibraryPage when activeView is "library"', () => {
-      mockStore.activeView = 'library';
+      mockStore.activePage = { kind: 'view', view: 'library' };
       render(<App />);
       expect(screen.getByTestId('library-page')).toBeInTheDocument();
     });

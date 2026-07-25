@@ -13,7 +13,7 @@ from pydantic import BaseModel
 import uuid
 from enum import Enum
 from datetime import datetime
-from sqlmodel import Field, SQLModel, Column, Float
+from sqlmodel import Field, SQLModel, Column, Float, String
 from typing import Annotated, Dict, Optional
 from sqlalchemy.dialects.postgresql import JSONB, ARRAY, UUID as PG_UUID
 
@@ -114,6 +114,9 @@ class User(Person, table=True):
     __tablename__ = "users"
     __table_args__ = {"extend_existing": True}
     recently_played: Optional[list[list]] = Field(default=[], sa_column=Column(JSONB))
+    user_id: str = Field(
+        ..., sa_column=Column(String, primary_key=True)
+    )
 
 
 class Artist(Person, table=True):
@@ -189,8 +192,8 @@ class Playlist(SQLModel, table=True):
     )
     name: str = Field(..., index=True)
     description: Optional[str] = None
-    user_ids: list[uuid.UUID] = Field(
-        ..., sa_column=Column(ARRAY(PG_UUID(as_uuid=True)))
+    user_ids: list[str] = Field(
+        ..., sa_column=Column(ARRAY(String))
     )
     # song_ids: list[uuid.UUID] = Field(default=[], sa_column=Column(ARRAY(PG_UUID(as_uuid=True))))
     cover_art: Optional[str] = None
@@ -256,7 +259,7 @@ class UserLike(SQLModel, table=True):
     UserLike model for the database
     -------------------------------------------------------
     Attributes:
-       user_id - unique identifier for the user (UUID)
+       user_id - unique identifier for the user (string)
        target_id - unique identifier for the liked item (UUID)
        target_type - type of the liked item (LikeType)
        created_at - timestamp when the like was created (datetime)
@@ -265,8 +268,8 @@ class UserLike(SQLModel, table=True):
 
     __tablename__ = "user_likes"
     __table_args__ = {"extend_existing": True}
-    user_id: uuid.UUID = Field(
-        ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
+    user_id: str = Field(
+        ..., sa_column=Column(String, primary_key=True)
     )
     target_id: uuid.UUID = Field(
         ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
@@ -281,7 +284,7 @@ class UserListens(SQLModel, table=True):
     UserListens model for the database
     -------------------------------------------------------
     Attributes:
-       user_id - unique identifier for the user (UUID)
+       user_id - unique identifier for the user (string)
        target_id - unique identifier for the listened item (UUID)
        target_type - type of the listened item (LikeType)
        listen_count - number of times the song was listened to (int)
@@ -290,8 +293,8 @@ class UserListens(SQLModel, table=True):
 
     __tablename__ = "user_listens"
     __table_args__ = {"extend_existing": True}
-    user_id: uuid.UUID = Field(
-        ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
+    user_id: str = Field(
+        ..., sa_column=Column(String, primary_key=True)
     )
     target_id: uuid.UUID = Field(
         ..., sa_column=Column(PG_UUID(as_uuid=True), primary_key=True)
