@@ -17,7 +17,8 @@ from app.db.repository.base_db import normalize_uuid
 from app.db.conn import get_s3_client
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 register_uuid()
 S3_BUCKET_NAME = "music-catalog"
 
@@ -38,6 +39,7 @@ def get_song_audio_file(user_role: str, song_id: UUID) -> Optional[bytes]:
         song_id = normalize_uuid(song_id)
         song = get_song(song_id=song_id)
         if not song or ( user_role != "admin" and song.meta.get("license") != "royalty-free" ):
+            logger.debug(f"User with role {user_role} is not authorized to access song {song_id}.")
             logger.error(f"Song with ID {song_id} not found in the database.")
             return None
         key = song.meta["object_file"]

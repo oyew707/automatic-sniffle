@@ -25,7 +25,8 @@ from tqdm import tqdm
 import diskcache as dc
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 num_cpus = os.cpu_count()
 DEVICE = torch.device(
     "cuda"
@@ -137,10 +138,9 @@ class AudioDataset(Dataset):
         except Exception as e:
             logger.error(f"Error occurred while processing sample at index {idx}: {e}")
             features = torch.zeros(feature_extractor.config.hidden_size, dtype=DTYPE)
-        finally:
-            return torch.tensor(features, dtype=DTYPE), torch.tensor(
-                labels, dtype=DTYPE
-            )
+        return torch.tensor(features, dtype=DTYPE), torch.tensor(
+            labels, dtype=DTYPE
+        )
 
 
 class GenreClassifier(nn.Module):

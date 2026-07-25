@@ -18,7 +18,8 @@ from transformers import (
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 DEVICE = torch.device(
     "cuda"
     if torch.cuda.is_available()

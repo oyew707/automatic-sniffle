@@ -22,7 +22,8 @@ import json
 import os
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 MONGO_HOST = os.getenv("NOSQLDB_HOST", "localhost")
 MONGO_PORT = os.getenv("NOSQLDB_PORT", "27017")
 POSTGRES_HOST = os.getenv("RELDB_HOST", "localhost")

@@ -19,7 +19,8 @@ from transformers import Pipeline, Wav2Vec2FeatureExtractor, AutoModel
 
 # Constants
 random_noise = Gumbel(torch.tensor(0.0), torch.tensor(1.0))
-logger = get_logger(__name__, "debug")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 DTYPE = torch.float32
 DEVICE = torch.device(
     "cuda"

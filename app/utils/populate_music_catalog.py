@@ -32,7 +32,8 @@ from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed
 from .logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "debug")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 WD = os.getcwd()
 S3_BUCKET_NAME = "music-catalog"
 

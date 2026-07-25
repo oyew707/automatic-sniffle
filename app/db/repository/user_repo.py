@@ -25,7 +25,8 @@ from app.db.repository.base_db import (
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "debug")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 ensure_table_exists(User)
 ensure_table_exists(UserLike)
 ensure_table_exists(UserListens)

@@ -15,7 +15,8 @@ from app.utils.logger import get_logger
 
 # Constants
 clerk_client = Clerk(bearer_auth=os.getenv("CLERK_SECRET_KEY"))
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 
 
 async def verify_request(request: Request):

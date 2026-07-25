@@ -18,7 +18,8 @@ from .utils.logger import get_logger
 import re
 
 # Constants
-logger = get_logger(__name__, "debug")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 APP_HOST = os.getenv("APP_HOST",)
 
 def create_app() -> FastAPI:

@@ -23,7 +23,8 @@ from app.db.repository.artist_repo import (
 # Constants
 WD = os.getcwd()
 load_dotenv()
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 router = APIRouter()
 
 

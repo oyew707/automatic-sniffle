@@ -29,7 +29,8 @@ from app.utils.logger import get_logger
 from app.utils.song_ordering import next_position, position_between, InsertionError
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 register_uuid()
 ensure_table_exists(Playlist)
 ensure_table_exists(PlaylistSong)

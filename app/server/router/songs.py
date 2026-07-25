@@ -26,7 +26,8 @@ from app.server.security import verify_request
 # Constants
 WD = os.getcwd()
 load_dotenv()
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 router = APIRouter()
 
 

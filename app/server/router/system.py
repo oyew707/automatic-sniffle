@@ -17,7 +17,8 @@ from fastapi.responses import PlainTextResponse
 clerk_client = Clerk(bearer_auth=os.getenv("CLERK_SECRET_KEY"))
 WD = os.getcwd()
 load_dotenv()
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 router = APIRouter()
 
 @router.get("/", status_code=status.HTTP_200_OK)

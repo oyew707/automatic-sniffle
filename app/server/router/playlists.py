@@ -37,7 +37,8 @@ from app.server.security import verify_request
 # Constants
 WD = os.getcwd()
 load_dotenv()
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 router = APIRouter()
 
 
@@ -204,6 +205,9 @@ def create_playlist_endpoint(payload: CreatePlaylistRequest, request: Request):
             detail="User must be authenticated to create a playlist",
         )
     try:
+        logger.debug(
+            f"Creating playlist for user {user_id} with name: {payload.playlist_name}",
+        )
         playlist = Playlist(
             name=payload.playlist_name,
             description=payload.description,
