@@ -201,7 +201,7 @@ function LikedSongsPanel() {
           <motion.li key={id} className="lib-list__item" whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}>
             <div className="result-thumb">♥</div>
             <span className="lib-list__name">{id}</span>
-            <button className="lib-list__delete" onClick={() => toggleLike(id)}>
+            <button className="lib-list__delete" onClick={() => toggleLike(id, 'song')}>
               <Trash2 size={16} />
             </button>
           </motion.li>

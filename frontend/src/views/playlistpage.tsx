@@ -8,7 +8,7 @@
  */
 
 // Imports
-import { useAuth } from "@clerk/clerk-react"; 
+import { useAuth } from "@clerk/clerk-react";
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bookmark, Play, MoreHorizontal } from 'lucide-react';
@@ -31,22 +31,33 @@ interface PlaylistPageProps {
  * -------------------------------------------------------
  */
 export function PlaylistPage({ playlistId }: PlaylistPageProps) {
-  const { playSong, addToQueue } = usePlayerStore();
+  const { playSong, addToQueue, isLiked, toggleLike, setAuthToken, fetchLikedSongs, fetchLikedPlaylists } = usePlayerStore();
 
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
-  const [songs, setSongs]       = useState<Song[]>([]);
-  const [loading, setLoading]   = useState(true);
-  const [error, setError]       = useState<string | null>(null);
+  const [songs, setSongs] = useState<Song[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const { getToken } = useAuth();
+  let liked = isLiked(playlistId, 'playlist');
 
   useEffect(() => {
-    getToken().then((t) => {
+    getToken().then(async (t: string | null) => {
       const tokenVal = t ?? '';
-      return Promise.all([getPlaylist(playlistId, tokenVal), getPlaylistSongs(playlistId, tokenVal)]);
+      const [pl, sgs] = await Promise.all([
+        getPlaylist(playlistId, tokenVal),
+        getPlaylistSongs(playlistId, tokenVal)
+      ]);
+      setPlaylist(pl);
+      setSongs(sgs);
+
+      // Check if playlist is liked
+      setAuthToken(tokenVal);
+      fetchLikedPlaylists();
+      fetchLikedSongs();
+      liked = isLiked(playlistId, 'playlist');
     })
-      .then(([pl, sgs]) => { setPlaylist(pl); setSongs(sgs); })
       .catch(() => setError('Failed to load playlist.'))
       .finally(() => setLoading(false));
   }, [playlistId, getToken]);
@@ -79,6 +90,14 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
     const [first, ...rest] = shuffled;
     playSong(first, { kind: 'playlist', playlistId, songs: shuffled }, rest);
     setMenuOpen(false);
+  }
+
+  function handleToggleLike() {
+    getToken().then(async (t: string | null) => {
+      const tokenVal = t ?? '';
+      setAuthToken(tokenVal);
+      toggleLike(playlistId, 'playlist');
+    });
   }
 
   const year = playlist
@@ -126,8 +145,12 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
           )}
 
           <div className="pl-hero__controls">
-            <button className="pl-ctrl pl-ctrl--bookmark" aria-label="Bookmark" disabled>
-              <Bookmark size={20} />
+            <button 
+              className={`pl-ctrl pl-ctrl--bookmark ${liked ? 'pl-ctrl--bookmark--active' : ''}`} 
+              aria-label="Bookmark"
+              onClick={handleToggleLike}
+            >
+              <Bookmark size={20} fill={liked ? "currentColor" : "none"} />
             </button>
 
             <motion.button

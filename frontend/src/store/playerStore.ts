@@ -11,7 +11,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Song } from '../types';
-
+import { getLikedItems, getRecentlyPlayedSongs, likeItem, unlikeItem, getSong } from '../api';
 
 // Constants
 export type ViewKey = 'home' | 'explore' | 'library';
@@ -34,6 +34,9 @@ interface PlayerStore {
     isPlaying: boolean;
     source: PlaySource | null;
 
+    // ── Auth ──────────────────────────────────────────────
+    authToken: string | null;
+
     // ── UI State ──────────────────────────────────────────
     activeView: ViewKey;
     libraryTab: LibraryTab;
@@ -44,6 +47,7 @@ interface PlayerStore {
 
     // ── Library ───────────────────────────────────────────
     likedSongIds: Set<string>;
+    likedPlaylistIds: Set<string>;
     recentlyPlayed: Song[];    // capped at 20
 
     // ── Actions ───────────────────────────────────────────
@@ -56,6 +60,11 @@ interface PlayerStore {
     removeFromQueue: (index: number) => void;
     reorderQueue: (oldIndex: number, newIndex: number) => void;
 
+    fetchLikedSongs: () => Promise<void>;
+    fetchLikedPlaylists: () => Promise<void>;
+    fetchRecentlyPlayed: () => Promise<void>;
+
+    setAuthToken: (token: string | null) => void;
     setActiveView: (v: ViewKey) => void;
     setLibraryTab: (t: LibraryTab) => void;
     setPlayerOpen: (v: boolean) => void;
@@ -63,8 +72,8 @@ interface PlayerStore {
     setLyricsVisible: (v: boolean) => void;
     setActivePage: (p: ActivePage) => void;
 
-    toggleLike: (songId: string) => void;
-    isLiked: (songId: string) => boolean;
+    toggleLike: (itemId: string, targetType: 'song' | 'playlist') => void;
+    isLiked: (itemId: string, targetType: 'song' | 'playlist') => boolean;
 }
 
 
@@ -84,17 +93,23 @@ export const usePlayerStore = create<PlayerStore>()(
             history: [],
             isPlaying: false,
             source: null,
+            authToken: null,
             activeView: 'home',
             libraryTab: 'playlists',
             playerOpen: false,
             queueOpen: false,
             lyricsVisible: false,
             likedSongIds: new Set<string>(),
+            likedPlaylistIds: new Set<string>(),
             recentlyPlayed: [],
             activePage: { kind: 'view', view: 'home' },
 
+            // ── Auth actions ──────────────────────────────────
+            setAuthToken: (token: string | null) => set({ authToken: token }),
+
+
             // ── Playback actions ──────────────────────────────
-            playSong: (song, source, incomingQueue = []) => {
+            playSong: (song: Song, source: PlaySource, incomingQueue = []) => {
                 const { currentTrack, history, recentlyPlayed } = get();
                 const updatedHistory = currentTrack
                     ? [...history, currentTrack].slice(-50)
@@ -136,12 +151,12 @@ export const usePlayerStore = create<PlayerStore>()(
                 });
             },
 
-            setIsPlaying: (v) => set({ isPlaying: v }),
-            setQueue: (songs) => set({ queue: songs }),
-            addToQueue: (song) => set((s) => ({ queue: [...s.queue, song] })),
-            removeFromQueue: (index) =>
+            setIsPlaying: (v: boolean) => set({ isPlaying: v }),
+            setQueue: (songs: Song[]) => set({ queue: songs }),
+            addToQueue: (song: Song) => set((s) => ({ queue: [...s.queue, song] })),
+            removeFromQueue: (index: number) =>
                 set((s) => ({ queue: s.queue.filter((_, i) => i !== index) })),
-            reorderQueue: (oldIndex, newIndex) =>
+            reorderQueue: (oldIndex: number, newIndex: number) =>
                 set((s) => {
                     const next = [...s.queue];
                     const [moved] = next.splice(oldIndex, 1);
@@ -150,46 +165,108 @@ export const usePlayerStore = create<PlayerStore>()(
                 }),
 
             // ── UI actions ────────────────────────────────────
-            setActiveView: (v) => set({ activeView: v }),
-            setLibraryTab: (t) => set({ libraryTab: t }),
-            setPlayerOpen: (v) => set({ playerOpen: v }),
-            setQueueOpen: (v) => set({ queueOpen: v }),
-            setLyricsVisible: (v) => set({ lyricsVisible: v }),
-            setActivePage: (p) => set({ activePage: p }),
+            setActiveView: (v: ViewKey) => set({ activeView: v }),
+            setLibraryTab: (t: LibraryTab) => set({ libraryTab: t }),
+            setPlayerOpen: (v: boolean) => set({ playerOpen: v }),
+            setQueueOpen: (v: boolean) => set({ queueOpen: v }),
+            setLyricsVisible: (v: boolean) => set({ lyricsVisible: v }),
+            setActivePage: (p: ActivePage) => set({ activePage: p }),
 
             // ── Library actions ───────────────────────────────
-            toggleLike: (songId) =>
-                set((s) => {
-                    const next = new Set(s.likedSongIds);
-                    if (next.has(songId)) {
-                        next.delete(songId);
+            fetchLikedSongs: async () => {
+                const { authToken } = get();
+                if (!authToken) return;
+                try {
+                    const likedIds = await getLikedItems(authToken, 'song');
+                    set({ likedSongIds: new Set(likedIds) });
+                } catch (error) {
+                    console.error('Failed to fetch liked songs:', error);
+                }
+            },
+            fetchLikedPlaylists: async () => {
+                const { authToken } = get();
+                if (!authToken) return;
+                try {
+                    const likedIds = await getLikedItems(authToken, 'playlist');
+                    set({ likedPlaylistIds: new Set(likedIds) });
+                } catch (error) {
+                    console.error('Failed to fetch liked playlists:', error);
+                }
+            },
+            fetchRecentlyPlayed: async () => {
+                const { authToken } = get();
+                if (!authToken) return;
+                try {
+                    const recentlyPlayedIds = await getRecentlyPlayedSongs(authToken);
+                    const songPromises = recentlyPlayedIds.map(async (songId) => {
+                        const song = await getSong(songId);
+                        return song;
+                    });
+                    const recentlyPlayedSongs = await Promise.all(songPromises);
+                    set({ recentlyPlayed: recentlyPlayedSongs });
+                } catch (error) {
+                    console.error('Failed to fetch recently played songs:', error);
+                }
+            },
+            toggleLike: async (itemId: string, targetType: 'song' | 'playlist') => {
+                const { authToken, likedSongIds, likedPlaylistIds } = get();
+                if (!authToken) return;
+
+                const isCurrentlyLiked = targetType === 'song' ? likedSongIds.has(itemId) : likedPlaylistIds.has(itemId);
+                // Update the local state optimistically
+                const next = targetType === 'song' ? new Set(likedSongIds) : new Set(likedPlaylistIds);
+                if (isCurrentlyLiked) {
+                    next.delete(itemId);
+                } else {
+                    next.add(itemId);
+                }
+                if (targetType === 'song' ) {
+                    set({ likedSongIds: next });
+                } else {
+                    set({ likedPlaylistIds: next });
+                }
+                // Call the API to update the like status
+                try {
+                    if (isCurrentlyLiked) {
+                        await unlikeItem(authToken, itemId, targetType);
                     } else {
-                        next.add(songId);
+                        await likeItem(authToken, itemId, targetType);
                     }
-                    return { likedSongIds: next };
-                }),
-            isLiked: (songId) => get().likedSongIds.has(songId),
+                } catch (error) {
+                    console.error('Failed to update like status, rolling back:', error);
+                    if (targetType === 'song') {
+                        set({ likedSongIds: new Set(likedSongIds) });
+                    } else {
+                        set({ likedPlaylistIds: new Set(likedPlaylistIds) });
+                    }
+                }
+            },
+            isLiked: (itemId: string) => get().likedSongIds.has(itemId) || get().likedPlaylistIds.has(itemId),
         }),
         {
             name: 'sniffle-player',
             // Sets aren't JSON-serializable; convert for storage
             partialize: (s) => ({
                 likedSongIds: [...s.likedSongIds],
+                likedPlaylistIds: [...s.likedPlaylistIds],
                 recentlyPlayed: s.recentlyPlayed,
                 activeView: s.activeView,
                 activePage: s.activePage,
-                
+                authToken: s.authToken,
             }),
            merge: (persisted: unknown, current) => {
                 const p = persisted as {
+                    likedPlaylistIds: string[];
                     likedSongIds: string[];
                     recentlyPlayed: Song[];
                     activeView: ViewKey;
+                    authToken: string | null;
                 };
                 return {
                     ...current,
                     ...p,
                     likedSongIds: new Set<string>(p.likedSongIds ?? []),
+                    likedPlaylistIds: new Set<string>(p.likedPlaylistIds ?? []),
                 } as PlayerStore;
             },
         }

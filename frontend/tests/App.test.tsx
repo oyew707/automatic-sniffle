@@ -73,6 +73,7 @@ jest.mock('../src/views/playlistpage',() => ({ PlaylistPage: () => <div data-tes
 
 jest.mock('../src/api', () => ({
   getSongMetadata: jest.fn(),
+  getSong: jest.fn((id: string) => Promise.resolve({ song_id: id, title: `Song ${id}`, artist_names: [`Artist ${id}`], meta: {} })),
 }));
 
 const mockStore = {

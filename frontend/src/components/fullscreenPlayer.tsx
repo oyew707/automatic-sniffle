@@ -161,11 +161,11 @@ export function FullscreenPlayer() {
                                         <p className="fp-meta__artist">{currentTrack.artist_names?.join(', ')}</p>
                                     </div>
                                     <motion.button
-                                        className={`fp-like-btn ${isLiked(currentTrack.song_id) ? 'fp-like-btn--active' : ''}`}
-                                        onClick={() => toggleLike(currentTrack.song_id)}
+                                        className={`fp-like-btn ${isLiked(currentTrack.song_id, 'song') ? 'fp-like-btn--active' : ''}`}
+                                        onClick={() => toggleLike(currentTrack.song_id, 'song')}
                                         whileTap={{ scale: 0.8 }}
                                     >
-                                        <Heart size={22} fill={isLiked(currentTrack.song_id) ? 'currentColor' : 'none'} />
+                                        <Heart size={22} fill={isLiked(currentTrack.song_id, 'song') ? 'currentColor' : 'none'} />
                                     </motion.button>
                                 </div>
                                 {metadata?.description && (

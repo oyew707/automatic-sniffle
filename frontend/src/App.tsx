@@ -24,7 +24,7 @@ import { ArtistPage }        from './views/artistPage';
 import { PlaylistPage }      from './views/playlistpage';
 import type { HeaderItemType } from './types';
 import { useState } from 'react';
-import { getSongMetadata } from './api';
+import { getSong } from './api';
 import './App.css'
 
 // Constants
@@ -92,8 +92,8 @@ function Layout() {
       if (cachedSong) {
         playSong(cachedSong, { kind: 'catalog' });
       } else {
-        getSongMetadata(item.id).then(metadata => {
-          playSong({ song_id: item.id, title: item.name, artist_names: item.owners || [], meta: metadata }, { kind: 'catalog' });
+        getSong(item.id).then(song => {
+          playSong(song, { kind: 'catalog' });
         });
       }
       setPlayerOpen(true);

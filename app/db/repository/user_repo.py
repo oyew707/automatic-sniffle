@@ -11,6 +11,7 @@ Email:   eo2233@nyu.edu
 from typing import Optional
 from uuid import UUID
 import json
+from functools import lru_cache
 import random
 from collections import OrderedDict
 from app.db.schema import LikeType, User, UserLike, UserListens
@@ -72,7 +73,7 @@ def toggle_user_like(
     result = run(query=query, params=params)
     return result
 
-
+@lru_cache(maxsize=512)
 def get_user_liked_songs(user_id: UUID) -> Optional[list[UUID]]:
     """
     -------------------------------------------------------
@@ -94,7 +95,7 @@ def get_user_liked_songs(user_id: UUID) -> Optional[list[UUID]]:
     result = fetch_all(query=query, params=params)
     return [row["target_id"] for row in result] if result else []
 
-
+@lru_cache(maxsize=512)
 def get_user_liked_playlists(user_id: UUID) -> Optional[list[UUID]]:
     """
     -------------------------------------------------------

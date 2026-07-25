@@ -84,6 +84,18 @@ export function getSongIndex(): Promise<SongIndexEntry[]> {
 
 /**
  * -------------------------------------------------------
+ * Get information for a specific song
+ * -------------------------------------------------------
+ * @param songId - The ID of the song
+ * @returns A promise resolving to the song 
+ * -------------------------------------------------------
+ */
+export function getSong(songId: string): Promise<Song> {
+    return getJSON<Song>(`/api/song/${songId}/metadata`);
+}
+
+/**
+ * -------------------------------------------------------
  * Get metadata for a specific song
  * -------------------------------------------------------
  * @param songId - The ID of the song
@@ -91,7 +103,8 @@ export function getSongIndex(): Promise<SongIndexEntry[]> {
  * -------------------------------------------------------
  */
 export function getSongMetadata(songId: string): Promise<SongMetadata> {
-    return getJSON<SongMetadata>(`/api/song/${songId}/metadata`);
+    return getSong(songId).then(song => song.meta);
+
 }
 
 /**
@@ -294,3 +307,55 @@ export async function getLyrics(songId: string): Promise<LyricLine[]> {
 
 }
 
+/**
+ * -------------------------------------------------------
+ * Gets User Recently Played Songs
+ * -------------------------------------------------------
+ * @param authtoken - The authentication token for the user requesting their recently played songs
+ * @returns A promise resolving to the list of recently played song IDs
+ * -------------------------------------------------------
+ */
+export async function getRecentlyPlayedSongs(authtoken: string): Promise<string[]> {
+    return mutateJSON<string[]>('/api/user/history', 'POST', authtoken);
+}
+
+/**
+ * -------------------------------------------------------
+ * Gets User Liked Songs or Playlists
+ * -------------------------------------------------------
+ * @param authtoken - The authentication token for the user requesting their recently played songs
+ * @param targetType - The type of liked items to retrieve ('song' or 'playlist')
+ * @returns A promise resolving to the list of liked song or playlist IDs
+ * -------------------------------------------------------
+ */
+export async function getLikedItems(authtoken: string, targetType: 'song' | 'playlist'): Promise<string[]> {
+    return getJSON<string[]>(`/api/user/likes/${targetType}`, authtoken);
+}
+
+/**
+ * -------------------------------------------------------
+ * Likes a song or playlist for the user
+ * -------------------------------------------------------
+ * @param authtoken - The authentication token for the user requesting their recently played songs
+ * @param itemId - The ID of the song or playlist to like
+ * @param targetType - The type of the item to like ('song' or 'playlist')
+ * @returns A promise resolving to the list of recently played song IDs
+ * -------------------------------------------------------
+ */
+export async function likeItem(authtoken: string, itemId: string, targetType: 'song' | 'playlist'): Promise<void> {
+    return mutateJSON<void>(`/api/user/likes/${targetType}/${itemId}`, 'POST', authtoken);
+}
+
+/**
+ * -------------------------------------------------------
+ * Unlikes a song or playlist for the user
+ * -------------------------------------------------------
+ * @param authtoken - The authentication token for the user requesting their recently played songs
+ * @param itemId - The ID of the song or playlist to unlike
+ * @param targetType - The type of the item to unlike ('song' or 'playlist')
+ * @returns A promise resolving to the list of recently played song IDs
+ * -------------------------------------------------------
+ */
+export async function unlikeItem(authtoken: string, itemId: string, targetType: 'song' | 'playlist'): Promise<void> {
+    return mutateJSON<void>(`/api/user/likes/${targetType}/${itemId}`, 'DELETE', authtoken);
+}

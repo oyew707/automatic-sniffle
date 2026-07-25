@@ -112,14 +112,15 @@ describe('getSongMetadata', () => {
     const songId = 'song-1';
     test('returns metadata for the given song on success', async () => {
         // Arrange
-        const mockData = { id: songId, title: 'Test Song', artist: 'Test Artist', duration: 180 };
+        const metadata = { duration: 180, genre: 'Pop', releaseDate: '2023-01-01' };
+        const mockData = { id: songId, title: 'Test Song', artist: 'Test Artist', duration: 180, meta: metadata };
         mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
 
         // Act
         const result = await getSongMetadata(songId);
 
         // Assert
-        expect(result).toEqual(mockData);
+        expect(result).toEqual(metadata);
         expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining(`/api/song/${songId}/metadata`), expect.anything());
     });
 
@@ -692,11 +693,18 @@ describe('getLyrics', () => {
     test('returns lyrics for a given song on success', async () => {
         // Arrange
         const mockMetadata = {
+            lyrics: { chunks: mockLyrics },
+            genre: 'Pop',
+            releaseDate: '2023-01-01',
+        };
+        const mockSong = {
             id: songId,
             title: 'Test Song',
-            lyrics: { chunks: mockLyrics },
+            meta: mockMetadata,
+            artist_names: ['Test Artist'],
+            artist_ids: ['artist-1'],
         };
-        mockFetch.mockResolvedValueOnce(mockResponse(mockMetadata, true, 200, 'OK'));
+        mockFetch.mockResolvedValueOnce(mockResponse(mockSong, true, 200, 'OK'));
 
         // Act
         const result = await getLyrics(songId);

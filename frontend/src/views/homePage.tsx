@@ -9,13 +9,15 @@
 
 // Imports
 import { motion } from 'framer-motion';
-import { useUser } from '@clerk/clerk-react';
+import { useUser, useAuth } from '@clerk/clerk-react';
 import { usePlayerStore } from '../store/playerStore';
+import type { Song } from '../types';
+import { useEffect } from 'react';
 
 // Constants
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
-  show:   { opacity: 1, y: 0, transition: { staggerChildren: 0.07 } },
+  show: { opacity: 1, y: 0, transition: { staggerChildren: 0.07 } },
 };
 const item = { hidden: { opacity: 0, y: 24 }, show: { opacity: 1, y: 0 } };
 
@@ -44,7 +46,17 @@ function greeting() {
  */
 export function HomePage() {
   const { user } = useUser();
-  const { recentlyPlayed, playSong } = usePlayerStore();
+  const { recentlyPlayed, playSong, fetchRecentlyPlayed, setAuthToken } = usePlayerStore();
+  const { getToken } = useAuth();
+
+  // Fetch recently played songs if not already loaded
+  useEffect(() => {
+    getToken().then(async (t: string | null) => {
+      const tokenVal = t ?? '';
+      setAuthToken(tokenVal);
+      await fetchRecentlyPlayed();
+    });
+  }, []);
 
   return (
     <motion.div
@@ -66,7 +78,7 @@ export function HomePage() {
         <motion.section className="home-section" variants={item}>
           <h2 className="section-title">Recently Played</h2>
           <div className="cards-scroll">
-            {recentlyPlayed.map((song) => (
+            {recentlyPlayed.map((song: Song) => (
               <motion.div
                 key={song.song_id}
                 className="album-card"

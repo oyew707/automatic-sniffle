@@ -67,7 +67,7 @@ def get_song_metadata(song_id: str, request: Request):
             detail="Error occurred while fetching song metadata",
         )
 
-    return res.meta
+    return res
 
 
 @router.get(
