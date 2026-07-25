@@ -220,5 +220,26 @@ function LikedSongsPanel() {
  * -------------------------------------------------------
  */
 function LikedPlaylistsPanel() {
-  return <p className="section-placeholder">Liked playlists coming soon.</p>;
+    const { likedPlaylistIds, toggleLike } = usePlayerStore();
+  // In a real app you'd maintain a likedSongs: Song[] array in the store.
+  // For now, show IDs with a play action; enhance once getSongById is available.
+  const ids = [...likedPlaylistIds];
+
+  if (!ids.length) return <p className="section-placeholder">No liked playlists yet. Hit ♥ on any playlist!</p>;
+
+  return (
+    <div className="lib-panel">
+      <ul className="lib-list">
+        {ids.map((id) => (
+          <motion.li key={id} className="lib-list__item" whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}>
+            <div className="result-thumb">♥</div>
+            <span className="lib-list__name">{id}</span>
+            <button className="lib-list__delete" onClick={() => toggleLike(id, 'playlist')}>
+              <Trash2 size={16} />
+            </button>
+          </motion.li>
+        ))}
+      </ul>
+    </div>
+  );
 }
