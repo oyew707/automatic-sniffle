@@ -14,9 +14,9 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, status, Request, HTTPException, Depends
 from app.utils.logger import get_logger
 from fastapi.responses import JSONResponse
-from app.db.repository import (
-    AccessDeniedError,
-    get_song,
+from app.db.repository.base_db import AccessDeniedError
+from app.db.repository.song_repo import get_song
+from app.db.repository.playlist_repo import (
     get_playlist_db,
     get_all_playlists_index,
     create_playlist,

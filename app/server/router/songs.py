@@ -15,8 +15,8 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, status, Response, Request, HTTPException, Depends
 from app.utils.logger import get_logger
 from fastapi.responses import JSONResponse
-from app.db.repository import (
-    get_song_audio_file,
+from app.db.repository.storage import get_song_audio_file
+from app.db.repository.song_repo import (
     get_song,
     get_all_songs_index,
 )

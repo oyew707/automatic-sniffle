@@ -36,7 +36,7 @@ async def verify_request(request: Request):
         # Optional: Save the whole payload if you need roles/metadata later
         request.state.user_payload = request_state.payload 
         try:
-            user_response = clerk_client.users.get_user(request_state.payload.get("sub"))
+            user_response = clerk_client.users.get(request_state.payload.get("sub"))
             first_name = user_response.first_name if user_response.first_name else ""
             last_name = user_response.last_name if user_response.last_name else ""
             request.state.user_name = user_response.username if user_response.username else ""
