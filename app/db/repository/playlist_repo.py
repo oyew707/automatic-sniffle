@@ -235,14 +235,14 @@ def get_all_playlists_index(user_id: str, user_role: str) -> list[dict[str, Any]
     if user_role != "admin":
         rows = fetch_all(
             """
-            SELECT playlist_id, name, description 
+            SELECT playlist_id, name, user_ids 
             FROM playlists 
             WHERE public = TRUE OR %(user_id)s = ANY(user_ids)
             """,
             {"user_id": user_id},
         )
     else:
-        rows = fetch_all("SELECT playlist_id, name, description FROM playlists")
+        rows = fetch_all("SELECT playlist_id, name, user_ids FROM playlists")
     return rows if rows else []
 
 

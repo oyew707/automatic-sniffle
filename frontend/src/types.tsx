@@ -32,11 +32,11 @@ export interface Song extends SongIndexEntry {
 export interface PlaylistIndexEntry {
   playlist_id: string;
   name: string;
+  user_ids: string[];
 }
 export interface Playlist extends PlaylistIndexEntry {
   description: string;
   cover_art?: string | null;
-  user_ids: string[];
   is_album: boolean;
 }
 
