@@ -87,12 +87,10 @@ def get_recommendations(
 def get_user_history(request: Request):
     """
     -------------------------------------------------------
-    [Function Description]
+    Retrieve the listening history for the authenticated user.
     -------------------------------------------------------
-    Parameters:
-      [parameter name - parameter description (parameter type and constraints)]
-      Returns:
-      [return value name - return value description (return value type)]
+    Returns:
+      recent_listens - list of recently listened songs (list[str])
     -------------------------------------------------------
     """
     user_id = request.state.user_id
@@ -103,7 +101,7 @@ def get_user_history(request: Request):
             detail="User must be authenticated to get history",
         )
     try:
-        recent_listens = get_user_recent_listens(UUID(user_id))
+        recent_listens = get_user_recent_listens(user_id)
         return JSONResponse(content=recent_listens)
     except Exception as e:
         logger.error(f"Error occurred while fetching user history: {str(e)}")
@@ -167,7 +165,7 @@ def like_item(target_type: LikeType, item_id: str, request: Request):
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized"
         )
 
-    toggle_user_like(UUID(user_id), UUID(item_id), target_type, True)
+    toggle_user_like(user_id, UUID(item_id), target_type, True)
     return None
 
 
@@ -194,7 +192,7 @@ def unlike_item(target_type: LikeType, item_id: str, request: Request):
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized"
         )
 
-    toggle_user_like(UUID(user_id), UUID(item_id), target_type, False)
+    toggle_user_like(user_id, UUID(item_id), target_type, False)
     return None
 
 router.get(
@@ -222,9 +220,9 @@ def get_user_liked_items(target_type: LikeType, request: Request):
         )
     try:
         if target_type == LikeType.SONG:
-            liked_items = get_user_liked_songs(UUID(user_id))
+            liked_items = get_user_liked_songs(user_id)
         elif target_type == LikeType.PLAYLIST:
-            liked_items = get_user_liked_playlists(UUID(user_id))
+            liked_items = get_user_liked_playlists(user_id)
         else:
             logger.warning(f"Invalid target_type: {target_type}")
             raise HTTPException(
