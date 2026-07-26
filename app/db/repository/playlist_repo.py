@@ -136,7 +136,7 @@ def _upsert_playlist(playlist: Playlist, is_album: bool) -> Optional[Playlist]:
     description = (
         normalize_text(playlist.description) if playlist.description else None
     )
-    user_ids = normalize_uuid_list(playlist.user_ids)
+    user_ids = playlist.user_ids
     public = True
 
     logger.info(f"Inserting/updating {'album' if is_album else 'playlist'} : {name}")

@@ -40,14 +40,21 @@ async def verify_request(request: Request):
             user_response = clerk_client.users.get(user_id=request.state.user_id)
             first_name = user_response.first_name if user_response.first_name else ""
             last_name = user_response.last_name if user_response.last_name else ""
+            metadata = user_response.public_metadata or {}
+            request.state.user_role = metadata.get("role")
             request.state.user_name = user_response.username if user_response.username else ""
             request.state.full_name = f"{first_name or ''} {last_name or ''}".strip()
         except Exception as e:
             logger.error(f"Error fetching user details from Clerk: {e}")
             request.state.user_name = ""
             request.state.full_name = ""
+            request.state.user_role = None
+        logger.info(
+            f"Request verified for user_id: {request.state.user_id}, username: {request.state.user_name}, full_name: {request.state.full_name}"
+        )
     else:
         # Explicitly mark as unauthenticated guest
         request.state.user_id = None
         request.state.user_payload = None
+        request.state.user_role = None
     return True

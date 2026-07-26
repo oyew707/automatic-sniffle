@@ -131,9 +131,7 @@ def generate_song_stream(song_id: str, response: Response, request: Request):
     -------------------------------------------------------
     """
     user_id = request.state.user_id
-    user_role = (
-        request.state.user_payload.get("role") if request.state.user_payload else None
-    )
+    user_role = getattr(request.state, "user_role", None)
     if not user_id:
         logger.warning("Unauthenticated request for song stream")
         raise HTTPException(

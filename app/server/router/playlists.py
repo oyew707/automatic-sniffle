@@ -60,9 +60,7 @@ def get_playlist_songs(playlist_id: str, request: Request):
     -------------------------------------------------------
     """
     user_id = request.state.user_id
-    user_role = (
-        request.state.user_payload.get("role") if request.state.user_payload else None
-    )
+    user_role = getattr(request.state, "user_role", None)
     try:
         logger.info(
             f"Fetching songs for playlist with ID: {playlist_id}",
@@ -113,9 +111,7 @@ def get_playlist_metadata(playlist_id: str, request: Request):
     -------------------------------------------------------
     """
     user_id = request.state.user_id
-    user_role = (
-        request.state.user_payload.get("role") if request.state.user_payload else None
-    )
+    user_role = getattr(request.state, "user_role", None)
     try:
         logger.info(
             f"Fetching metadata for playlist with ID: {playlist_id}",
@@ -164,9 +160,7 @@ def get_playlist_index(request: Request):
     -------------------------------------------------------
     """
     user_id = request.state.user_id
-    user_role = (
-        request.state.user_payload.get("role") if request.state.user_payload else None
-    )
+    user_role = getattr(request.state, "user_role", None)
     try:
         playlists_index = get_all_playlists_index(user_id, user_role)
         return playlists_index
@@ -252,9 +246,7 @@ def update_playlist_metadata_endpoint(
     -------------------------------------------------------
     """
     user_id = request.state.user_id
-    user_role = (
-        request.state.user_payload.get("role") if request.state.user_payload else None
-    )
+    user_role = getattr(request.state, "user_role", None)
     try:
         existing_playlist = get_playlist_db(user_id, user_role, playlist_id)
         if existing_playlist is None:
@@ -315,9 +307,7 @@ def delete_playlist_endpoint(playlist_id: str, request: Request):
     -------------------------------------------------------
     """
     user_id = request.state.user_id
-    user_role = (
-        request.state.user_payload.get("role") if request.state.user_payload else None
-    )
+    user_role = getattr(request.state, "user_role", None)
     try:
         existing_playlist = get_playlist_db(user_id, user_role, playlist_id)
         if existing_playlist is None:
@@ -372,9 +362,7 @@ def add_song_to_playlist_endpoint(
     -------------------------------------------------------
     """
     user_id = request.state.user_id
-    user_role = (
-        request.state.user_payload.get("role") if request.state.user_payload else None
-    )
+    user_role = getattr(request.state, "user_role", None)
     try:
         playlist = get_playlist_db(user_id, user_role, playlist_id=playlist_id)
         if playlist is None:
@@ -436,9 +424,7 @@ def remove_song_from_playlist_endpoint(
     -------------------------------------------------------
     """
     user_id = request.state.user_id
-    user_role = (
-        request.state.user_payload.get("role") if request.state.user_payload else None
-    )
+    user_role = getattr(request.state, "user_role", None)
     try:
         playlist = get_playlist_db(user_id, user_role, playlist_id=playlist_id)
         if playlist is None:
