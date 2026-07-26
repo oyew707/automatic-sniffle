@@ -220,7 +220,7 @@ def track_user_listen(
         INSERT INTO {User.__tablename__}
         (person_id, user_id, name, username, cover_art, recently_played, created_at, updated_at)
         VALUES ( %(person_id)s, %(user_id)s, %(name)s, %(username)s, %(cover_art)s, %(recently_played)s::jsonb, NOW(), NOW())
-        ON CONFLICT (person_id, user_id) 
+        ON CONFLICT (person_id) 
         DO UPDATE SET 
             name = EXCLUDED.name,
             updated_at = NOW(),

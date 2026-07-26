@@ -115,7 +115,7 @@ class User(Person, table=True):
     __table_args__ = {"extend_existing": True}
     recently_played: Optional[list[list]] = Field(default=[], sa_column=Column(JSONB))
     user_id: str = Field(
-        ..., sa_column=Column(String, primary_key=True)
+        ..., sa_column=Column(String, unique=True)
     )
 
 
