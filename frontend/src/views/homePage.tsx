@@ -48,10 +48,10 @@ export function HomePage() {
   const { user } = useUser();
   const { recentlyPlayed, playSong, fetchRecentlyPlayed } = usePlayerStore();
 
-  // Fetch recently played songs if not already loaded
+  // Fetch recently played songs 
   useEffect(() => {
     fetchRecentlyPlayed();
-  }, [fetchRecentlyPlayed]);
+  }, []);
 
   return (
     <motion.div

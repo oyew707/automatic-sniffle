@@ -43,9 +43,23 @@ type HeaderItem = {
  * -------------------------------------------------------
  */
 function ActiveView() {
-  const { playSong, setPlayerOpen, recentlyPlayed, activePage, setActivePage } = usePlayerStore();
+  const { playSong, setPlayerOpen, recentlyPlayed, activePage, setActivePage, setAuthToken } = usePlayerStore();
+  const { getToken, isSignedIn, isLoaded } = useAuth();
 
-    function handleSelectHeaderItem(item: HeaderItem) {
+  useEffect(() => {
+    if (!isLoaded) return; // Wait until auth is loaded
+    if (isSignedIn) {
+      console.log('User is signed in, fetching token...');
+      getToken().then(token => {
+        setAuthToken(token);
+      });
+    } else {
+      console.log('User is not signed in.');
+      setAuthToken(null);
+    }
+  }, [isSignedIn, isLoaded, getToken, setAuthToken]);
+  
+  function handleSelectHeaderItem(item: HeaderItem) {
     if (item.type === 'artists') {
       // Open artist page
       setActivePage({ kind: 'artist', id: item.id });
@@ -99,19 +113,8 @@ function ActiveView() {
  */
 function Layout() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const { playSong, setPlayerOpen, setActivePage, recentlyPlayed, setAuthToken } = usePlayerStore();
+  const { playSong, setPlayerOpen, setActivePage, recentlyPlayed } = usePlayerStore();
 
-  const { getToken, isSignedIn } = useAuth();
-
-  useEffect(() => {
-    if (isSignedIn) {
-      getToken({ template: 'music' }).then(token => {
-        setAuthToken(token);
-      });
-    } else {
-      setAuthToken(null);
-    }
-  }, []);
 
   function handleSelectHeaderItem(item: HeaderItem) {
     if (item.type === 'artists') {

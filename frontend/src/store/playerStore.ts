@@ -206,7 +206,10 @@ export const usePlayerStore = create<PlayerStore>()(
             },
             toggleLike: async (itemId: string, targetType: 'song' | 'playlist') => {
                 const { authToken, likedSongIds, likedPlaylistIds } = get();
-                if (!authToken) return;
+                if (!authToken) {
+                    console.warn('Cannot toggle like status without auth token.'); 
+                    return;               
+                };
 
                 const isCurrentlyLiked = targetType === 'song' ? likedSongIds.has(itemId) : likedPlaylistIds.has(itemId);
                 // Update the local state optimistically
