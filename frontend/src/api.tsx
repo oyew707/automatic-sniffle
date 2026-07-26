@@ -303,8 +303,13 @@ export function getArtistSongs(artistId: string): Promise<Song[]> {
  */
 export async function getLyrics(songId: string): Promise<LyricLine[]> {
     const meta = await getSongMetadata(songId);
-    return meta?.lyrics?.chunks || [];
-
+    return Array.isArray(meta?.lyrics?.timestamped)
+        ? meta.lyrics.timestamped.map(l => ({
+            start: l.start,
+            text: l.text,
+            end: l.end
+        }))
+        : [];
 }
 
 /**

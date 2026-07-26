@@ -686,14 +686,14 @@ describe('Playlist Mutations', () => {
 describe('getLyrics', () => {
     const songId = 'song-1';
     const mockLyrics = [
-        { text: 'Line 1', startTime: 0, endTime: 2 },
-        { text: 'Line 2', startTime: 2, endTime: 4 },
+        { text: 'Line 1', start: 0, end: 2 },
+        { text: 'Line 2', start: 2, end: 4 },
     ];
 
     test('returns lyrics for a given song on success', async () => {
         // Arrange
         const mockMetadata = {
-            lyrics: { chunks: mockLyrics },
+            lyrics: { timestamped: mockLyrics },
             genre: 'Pop',
             releaseDate: '2023-01-01',
         };

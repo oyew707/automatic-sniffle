@@ -104,7 +104,7 @@ export function FullscreenPlayer() {
     // Active lyric line
     const activeLine = lyricsVisible
         ? lyrics.reduce((best, line, i) =>
-            line.time <= currentTime ? i : best, -1)
+            line.start <= currentTime && (!line.end || line.end > currentTime) ? i : best, -1)
         : -1;
 
     if (!currentTrack) return null;

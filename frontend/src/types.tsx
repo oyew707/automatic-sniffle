@@ -20,7 +20,7 @@ export interface SongMetadata {
   explicit: boolean;
   album: string | null; // Playlist.id
   genres: string[];
-  lyrics?: { chunks: LyricLine[], text: string } | null;
+  lyrics?: { timestamped: LyricLine[], text: string } | null;
   description: string;
   cover_art: string | null;
 }
@@ -82,6 +82,7 @@ export interface MoveSongInPlaylistPayload {
 }
 
 export interface LyricLine {
-  time: number; 
-  text: string 
+  start: number; 
+  text: string;
+  end?: number; // optional if we want to keep compatibility
 }
