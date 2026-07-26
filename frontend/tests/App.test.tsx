@@ -58,12 +58,8 @@ jest.mock('../src/components/header', () => ({
   ),
 }));
 
-jest.mock('../src/components/fullscreenPlayer', () => ({
-  FullscreenPlayer: () => <div data-testid="fullscreen-player" />,
-}));
-
-jest.mock('../src/components/miniPlayer', () => ({
-  MiniPlayer: () => <div data-testid="mini-player" />,
+jest.mock('../src/components/GlobalAudioPlayer', () => ({
+  GlobalAudioPlayer: () => <div data-testid="fullscreen-player" />,
 }));
 
 jest.mock('../src/components/queuePanel', () => ({
@@ -106,7 +102,6 @@ describe('App', () => {
     render(<App />);
     expect(screen.getByTestId('sidebar')).toBeInTheDocument();
     expect(screen.getByTestId('header')).toBeInTheDocument();
-    expect(screen.getByTestId('mini-player')).toBeInTheDocument();
     expect(screen.getByTestId('fullscreen-player')).toBeInTheDocument();
     expect(screen.getByTestId('queue-panel')).toBeInTheDocument();
   });

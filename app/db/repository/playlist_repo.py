@@ -108,7 +108,7 @@ def get_playlist_db(
         playlist = Playlist(**row)
         if user_role != "admin" and (
             user_id not in playlist.user_ids or not playlist.public
-        ):
+        ) and not playlist.is_album:
             logger.warning(
                 f"Access denied for user {user_id} to playlist {playlist.playlist_id}"
             )

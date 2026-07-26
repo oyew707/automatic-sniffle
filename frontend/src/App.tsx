@@ -14,8 +14,7 @@ import { CLERK_PUBLISHABLE_KEY } from './env';
 import { usePlayerStore } from './store/playerStore';
 import { Sidebar } from './components/sidebar';
 import { Header } from './components/header';
-import { FullscreenPlayer } from './components/fullscreenPlayer';
-import { MiniPlayer } from './components/miniPlayer';
+import { GlobalAudioPlayer } from './components/GlobalAudioPlayer';
 import { QueuePanel } from './components/queuePanel';
 import { HomePage } from './views/homePage';
 import { ExplorePage } from './views/explorePage';
@@ -123,8 +122,7 @@ function Layout() {
         </main>
       </div>
       {/* Global portals */}
-      <FullscreenPlayer />
-      <MiniPlayer />
+      <GlobalAudioPlayer />
       <QueuePanel />
     </div>
   );
