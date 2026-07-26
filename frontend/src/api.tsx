@@ -129,7 +129,7 @@ export function streamUrl(songId: string): string {
  * @returns A promise resolving to the list of recommended songs
  * -------------------------------------------------------
  */
-export function getRecommendations(songIds: string[], numRecommendations: number = 15, authtoken?: string): Promise<RecommendationResponse> {
+export function getRecommendations(songIds: string[], numRecommendations: number = 15, authtoken: string | null): Promise<RecommendationResponse> {
     const payload = { song_ids: songIds, num_recommendations: numRecommendations };
     return mutateJSON<RecommendationResponse>('/api/recommendations', 'POST', authtoken ?? '', payload);
 }

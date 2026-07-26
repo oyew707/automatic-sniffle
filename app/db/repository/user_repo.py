@@ -28,9 +28,6 @@ from app.utils.logger import get_logger
 # Constants
 loglevel = os.getenv("LOGLEVEL", "info")
 logger = get_logger(__name__, loglevel)
-ensure_table_exists(User)
-ensure_table_exists(UserLike)
-ensure_table_exists(UserListens)
 MAX_RECENT_LISTENS = 20  # Maximum number of recent listens to store for a user
 RANDOM_IMAGE_URLS = [
     "https://randomimageurl.com/assets/images/local/20260103_0531_Humorous%20Scene_simple_compose_01ke20wfqtfzt9ykbxzsxxsqzf%20%281%29_compressed_q80.jpeg",

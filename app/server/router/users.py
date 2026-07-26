@@ -20,7 +20,11 @@ from app.server.schema import (
     RecommendationsRequest,
     RecommendationsResponse,
 )
-from app.db.repository.user_repo import get_user_liked_playlists, get_user_liked_songs, get_user_recent_listens
+from app.db.repository.user_repo import (
+    get_user_liked_playlists,
+    get_user_liked_songs,
+    get_user_recent_listens,
+)
 from app.server.security import verify_request
 from app.db.repository.user_repo import toggle_user_like
 
@@ -64,8 +68,15 @@ def get_recommendations(
             detail="User must be authenticated to get recommendations",
         )
     try:
+        recent_listens = get_user_recent_listens(user_id)
+    except Exception as e:
+        logger.warning("Couldnt fetch user prev sessions")
+        recent_listens = []
+    try:
         song_ids, _ = content_based_recommendation(
-            payload.song_ids, top_k=payload.num_recommendations
+            payload.song_ids,
+            top_k=payload.num_recommendations,
+            prev_sessions=recent_listens,
         )
     except Exception as e:
         logger.error(f"Error occurred while generating recommendations: {str(e)}")
@@ -143,17 +154,17 @@ def generate_song_stream(song_id: str, response: Response, request: Request):
 
 
 @router.post(
-    "/api/user/likes/{target_type}/{song_id}",
+    "/api/user/likes/{target_type}/{item_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(verify_request)],
 )
-def like_item(target_type: LikeType, item_id: str, request: Request):
+def like_item(target_type: str, item_id: str, request: Request):
     """
     -------------------------------------------------------
     Endpoint to like a song or playlist for the authenticated user.
     -------------------------------------------------------
     Parameters:
-      target_type - the type of the item to like (LikeType)
+      target_type - the type of the item to like (song or playlist) (str)
       item_id - the ID of the song or playlist to like (str)
       request - the FastAPI request object
     -------------------------------------------------------
@@ -164,8 +175,18 @@ def like_item(target_type: LikeType, item_id: str, request: Request):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized"
         )
+    try:
+        target_type_enum = (
+            LikeType.SONG if target_type.lower() == "song" else LikeType.PLAYLIST
+        )
 
-    toggle_user_like(user_id, UUID(item_id), target_type, True)
+        toggle_user_like(user_id, UUID(item_id), target_type_enum, True)
+    except Exception as e:
+        logger.error(f"Error occurred while liking item: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error occurred while liking item",
+        )
     return None
 
 
@@ -174,13 +195,13 @@ def like_item(target_type: LikeType, item_id: str, request: Request):
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(verify_request)],
 )
-def unlike_item(target_type: LikeType, item_id: str, request: Request):
+def unlike_item(target_type: str, item_id: str, request: Request):
     """
     -------------------------------------------------------
     Endpoint to unlike a song or playlist for the authenticated user.
     -------------------------------------------------------
     Parameters:
-      target_type - the type of the item to unlike (LikeType)
+      target_type - the type of the item to unlike (song or playlist) (str)
       item_id - the ID of the song or playlist to unlike (str)
       request - the FastAPI request object
     -------------------------------------------------------
@@ -191,9 +212,20 @@ def unlike_item(target_type: LikeType, item_id: str, request: Request):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized"
         )
+    try:
+        target_type_enum = (
+            LikeType.SONG if target_type.lower() == "song" else LikeType.PLAYLIST
+        )
 
-    toggle_user_like(user_id, UUID(item_id), target_type, False)
+        toggle_user_like(user_id, UUID(item_id), target_type_enum, False)
+    except Exception as e:
+        logger.error(f"Error occurred while unliking item: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error occurred while unliking item",
+        )
     return None
+
 
 router.get(
     "/api/user/likes/${target_type}",
@@ -201,17 +233,18 @@ router.get(
     response_class=JSONResponse,
     dependencies=[Depends(verify_request)],
 )
-def get_user_liked_items(target_type: LikeType, request: Request):
+def get_user_liked_items(target_type: str, request: Request):
     """
     -------------------------------------------------------
     Endpoint to retrieve the liked songs and playlists for the authenticated user.
     -------------------------------------------------------
     Parameters:
+        target_type - the type of the items to retrieve (song or playlist) (str)
       request - the FastAPI request object
     Returns:
-      A JSON response containing the liked songs and playlists for the user.   
+      A JSON response containing the liked songs and playlists for the user.
      -------------------------------------------------------
-    """ 
+    """
     user_id = request.state.user_id
     if not user_id:
         logger.warning("Unauthenticated request to get liked items")
@@ -219,9 +252,9 @@ def get_user_liked_items(target_type: LikeType, request: Request):
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized"
         )
     try:
-        if target_type == LikeType.SONG:
+        if target_type == "song":
             liked_items = get_user_liked_songs(user_id)
-        elif target_type == LikeType.PLAYLIST:
+        elif target_type == "playlist":
             liked_items = get_user_liked_playlists(user_id)
         else:
             logger.warning(f"Invalid target_type: {target_type}")

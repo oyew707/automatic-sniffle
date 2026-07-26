@@ -170,7 +170,7 @@ def get_trending_songs(limit: int = 10) -> list[dict[str, Any]]:
         SELECT 
             s.song_id AS id, 
             ANY_VALUE(s.title) AS name, 
-            ANY_VALUE(s.meta.cover_art) AS cover_art,
+            ANY_VALUE(s.meta) ->> 'cover_art' AS cover_art,
             SUM(ul.listen_count) AS count
         FROM {Song.__tablename__} s
         LEFT JOIN {UserListens.__tablename__} ul 

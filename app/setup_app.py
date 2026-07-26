@@ -12,6 +12,7 @@ from app.server.router.artists import router as artists_router
 from app.server.router.songs import router as songs_router
 from app.server.router.playlists import router as playlists_router
 from app.server.router.users import router as users_router
+from app.server.router.system import router as system_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .utils.logger import get_logger
@@ -50,4 +51,5 @@ def create_app() -> FastAPI:
     app.include_router(songs_router)
     app.include_router(playlists_router)
     app.include_router(users_router)
+    app.include_router(system_router)
     return app

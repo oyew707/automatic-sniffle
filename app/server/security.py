@@ -53,6 +53,9 @@ async def verify_request(request: Request):
             f"Request verified for user_id: {request.state.user_id}, username: {request.state.user_name}, full_name: {request.state.full_name}"
         )
     else:
+        logger.warning(
+                    "Request verification failed: No valid Clerk session found. Marking as unauthenticated guest."
+                )
         # Explicitly mark as unauthenticated guest
         request.state.user_id = None
         request.state.user_payload = None

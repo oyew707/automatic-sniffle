@@ -6,16 +6,17 @@ Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
 -------------------------------------------------------
 """
+
 # Imports
 import os
 from dotenv import load_dotenv
 from fastapi import APIRouter, status, HTTPException
-from app.db.schema import LikeType
+from fastapi.encoders import jsonable_encoder
 from app.db.repository.song_repo import get_trending_songs
 from app.db.repository.playlist_repo import get_trending_playlists
 from app.db.repository.artist_repo import get_trending_artists
 from app.utils.logger import get_logger
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 # Constants
 WD = os.getcwd()
@@ -23,6 +24,7 @@ load_dotenv()
 loglevel = os.getenv("LOGLEVEL", "info")
 logger = get_logger(__name__, loglevel)
 router = APIRouter()
+
 
 @router.get("/", status_code=status.HTTP_200_OK)
 def read_root():
@@ -67,8 +69,13 @@ def get_robots_txt():
         )
     return "\n".join(contents)
 
-@router.get("/api/trending/{target_type}", status_code=status.HTTP_200_OK)
-def get_trending(limit: int = 10, target_type: LikeType = LikeType.SONG) -> list[dict[str, str]]:
+
+@router.get(
+    "/api/trending/{target_type}",
+    status_code=status.HTTP_200_OK,
+    response_class=JSONResponse,
+)
+def get_trending(limit: int = 10, target_type: str = "song") -> list[dict[str, str]]:
     """
     -------------------------------------------------------
     Fetches trending songs based on the number of listens.
@@ -80,11 +87,11 @@ def get_trending(limit: int = 10, target_type: LikeType = LikeType.SONG) -> list
     -------------------------------------------------------
     """
     try:
-        if target_type == LikeType.SONG:
+        if target_type == "song":
             trending_items = get_trending_songs(limit=limit)
-        elif target_type == LikeType.PLAYLIST:
+        elif target_type == "playlist":
             trending_items = get_trending_playlists(limit=limit)
-        elif target_type == LikeType.ARTIST:
+        elif target_type == "artist":
             trending_items = get_trending_artists(limit=limit)
         else:
             logger.error(f"Invalid target_type: {target_type}")
@@ -100,4 +107,6 @@ def get_trending(limit: int = 10, target_type: LikeType = LikeType.SONG) -> list
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching trending items",
         )
-    return trending_items
+    return JSONResponse(
+        content=jsonable_encoder(trending_items), status_code=status.HTTP_200_OK
+    )

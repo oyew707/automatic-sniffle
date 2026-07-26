@@ -51,7 +51,7 @@ function greeting() {
  */
 export function HomePage({ onSelectItem }: InputProps) {
   const { user } = useUser();
-  const { recentlyPlayed, fetchRecentlyPlayed, setAuthToken } = usePlayerStore();
+  const { recentlyPlayed, fetchRecentlyPlayed, authToken } = usePlayerStore();
   const [trendingSongs, setTrendingSongs] = useState<TrendingResponse[]>([]);
 
   // Fetch recently played songs 
@@ -63,7 +63,7 @@ export function HomePage({ onSelectItem }: InputProps) {
     }).catch((error) => {
       console.error('Error fetching trending songs:', error);
     });
-  }, [fetchRecentlyPlayed, setAuthToken]);
+  }, [fetchRecentlyPlayed, authToken]);
 
   return (
     <motion.div

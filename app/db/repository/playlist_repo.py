@@ -33,8 +33,6 @@ from app.utils.song_ordering import next_position, position_between, InsertionEr
 loglevel = os.getenv("LOGLEVEL", "info")
 logger = get_logger(__name__, loglevel)
 register_uuid()
-ensure_table_exists(Playlist)
-ensure_table_exists(PlaylistSong)
 
 
 @lru_cache(maxsize=512)
