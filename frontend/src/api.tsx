@@ -12,7 +12,7 @@ import type {
     Artist, Song, Playlist, SongMetadata, SongIndexEntry,
     ArtistIndexEntry, PlaylistIndexEntry, RecommendationResponse,
     CreatePlaylistPayload, UpdatePlaylistPayload, AddSongsToPlaylistPayload,
-    MoveSongInPlaylistPayload, LyricLine
+    MoveSongInPlaylistPayload, LyricLine, TrendingResponse
 } from './types';
 import { BASE_URL } from './env';
 
@@ -363,4 +363,17 @@ export async function likeItem(authtoken: string, itemId: string, targetType: 's
  */
 export async function unlikeItem(authtoken: string, itemId: string, targetType: 'song' | 'playlist'): Promise<void> {
     return mutateJSON<void>(`/api/user/likes/${targetType}/${itemId}`, 'DELETE', authtoken);
+}
+
+/**
+ * -------------------------------------------------------
+ * Gets Trending Song, Playlist or Artist IDs
+ * -------------------------------------------------------
+ * @param limit - The number of trending items to retrieve (default: 10)
+ * @param targetType - The type of liked items to retrieve ('song' or 'playlist')
+ * @returns A promise resolving to the list of liked song or playlist or IDs
+ * -------------------------------------------------------
+ */
+export async function getTrendingItems(targetType: 'song' | 'playlist' | 'artist', limit: number = 10): Promise<TrendingResponse[]> {
+    return getJSON<TrendingResponse[]>(`/api/trending/${targetType}?limit=${limit}`);
 }

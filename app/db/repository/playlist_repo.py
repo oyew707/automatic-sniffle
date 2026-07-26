@@ -24,7 +24,7 @@ from app.db.repository.base_db import (
     POST_DB,
     ensure_table_exists,
 )
-from app.db.schema import Playlist, PlaylistSong, Song
+from app.db.schema import Playlist, PlaylistSong, Song, UserListens, LikeType
 from app.db.conn import get_postgres_conn
 from app.utils.logger import get_logger
 from app.utils.song_ordering import next_position, position_between, InsertionError
@@ -636,3 +636,33 @@ def playlist_rebalance(playlist_id: UUID) -> bool:
     finally:
         conn.close()
     return result
+
+def get_trending_playlists(limit: int = 10) -> list[dict[str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches trending playlists based on the number of songs they have.
+    -------------------------------------------------------
+    Parameters:
+       limit - The maximum number of playlists to fetch (int)
+    Returns:
+       playlists - The fetched trending playlists (list[dict])
+    -------------------------------------------------------
+    """
+    query = f"""
+        SELECT 
+            p.playlist_id AS id, 
+            ANY_VALUE(p.name) AS name, 
+            SUM(ul.listen_count) AS count, 
+            ANY_VALUE(p.cover_art) AS cover_art
+        FROM {Playlist.__tablename__} p
+        LEFT JOIN {UserListens.__tablename__} ul 
+            ON p.playlist_id = ul.target_id
+            AND ul.target_type = %(target_type)s
+        WHERE p.public = TRUE
+        GROUP BY p.playlist_id
+        ORDER BY count DESC
+        LIMIT %(limit)s
+    """
+    params = {"limit": limit, "target_type": LikeType.PLAYLIST}
+    rows = fetch_all(query, params)
+    return rows if rows else []

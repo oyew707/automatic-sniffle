@@ -86,3 +86,10 @@ export interface LyricLine {
   text: string;
   end?: number; // optional if we want to keep compatibility
 }
+
+export interface TrendingResponse {
+  id: string;
+  name: string;
+  count: number;
+  cover_art?: string;
+}

@@ -8,27 +8,34 @@
  */
 
 // Imports
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
+import type { HeaderItem } from '../components/header';
+import { getTrendingItems } from "../api";
+import type { TrendingResponse } from '../types';
 
 // Constants
 const GENRES = [
-  { label: 'Pop',        color: '#ec4899' },
-  { label: 'Rock',       color: '#f97316' },
-  { label: 'Jazz',       color: '#a78bfa' },
+  { label: 'Pop', color: '#ec4899' },
+  { label: 'Rock', color: '#f97316' },
+  { label: 'Jazz', color: '#a78bfa' },
   { label: 'Electronic', color: '#38bdf8' },
-  { label: 'Hip-Hop',    color: '#facc15' },
-  { label: 'Classical',  color: '#4ade80' },
-  { label: 'R&B',        color: '#fb923c' },
-  { label: 'Country',    color: '#a3e635' },
+  { label: 'Hip-Hop', color: '#facc15' },
+  { label: 'Classical', color: '#4ade80' },
+  { label: 'R&B', color: '#fb923c' },
+  { label: 'Country', color: '#a3e635' },
 ];
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
-  show:   { opacity: 1, y: 0, transition: { staggerChildren: 0.06 } },
+  show: { opacity: 1, y: 0, transition: { staggerChildren: 0.06 } },
 };
 const item = { hidden: { opacity: 0, y: 24 }, show: { opacity: 1, y: 0 } };
+
+interface InputProps {
+  onSelectItem: (item: HeaderItem) => void;
+}
 
 /**
  * -------------------------------------------------------
@@ -37,9 +44,11 @@ const item = { hidden: { opacity: 0, y: 24 }, show: { opacity: 1, y: 0 } };
  * @returns The rendered ExplorePage component
  * -------------------------------------------------------
  */
-export function ExplorePage() {
+export function ExplorePage({ onSelectItem }: InputProps) {
   const [mood, setMood] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [trendingSongs, setTrendingSongs] = useState<TrendingResponse[]>([]);
+  const [trendingArtists, setTrendingArtists] = useState<TrendingResponse[]>([]);
 
   const handleGenerate = () => {
     if (!mood.trim()) return;
@@ -47,6 +56,21 @@ export function ExplorePage() {
     // TODO: wire to AI/recommendations endpoint
     setTimeout(() => setGenerating(false), 1500);
   };
+
+  useEffect(() => {
+    getTrendingItems("song", 5).then((trending) => {
+      console.log("Trending songs:", trending);
+      setTrendingSongs(trending);
+    }).catch((error) => {
+      console.error("Error fetching trending songs:", error);
+    });
+    getTrendingItems("artist", 5).then((trending) => {
+      console.log("Trending artists:", trending);
+      setTrendingArtists(trending);
+    }).catch((error) => {
+      console.error("Error fetching trending artists:", error);
+    });
+  }, []);
 
   return (
     <motion.div className="view explore-view" variants={fadeUp} initial="hidden" animate="show">
@@ -75,11 +99,41 @@ export function ExplorePage() {
         <div className="charts-columns">
           <div className="charts-col">
             <h3 className="charts-col__title">Top Songs</h3>
-            <p className="section-placeholder">Wire to /api/trending/songs</p>
+            <div className="trending-list">
+              {trendingSongs.map((song) => (
+                <div
+                  key={song.id}
+                  className="trending-item"
+                  onClick={() => onSelectItem({ id: song.id, name: song.name, type: 'songs' })}
+                >
+                  {song.cover_art && <img src={song.cover_art} alt={song.name} className="trending-item__image" />}
+                  <div className="trending-item__info">
+                    <span className="trending-item__name">{song.name}</span>
+                    <span className="trending-item__count">{song.count} plays</span>
+                  </div>
+                </div>
+              ))}
+              {trendingSongs.length === 0 && <p className="section-placeholder">No trending songs found</p>}
+            </div>
           </div>
           <div className="charts-col">
             <h3 className="charts-col__title">Top Artists</h3>
-            <p className="section-placeholder">Wire to /api/trending/artists</p>
+            <div className="trending-list">
+              {trendingArtists.map((artist) => (
+                <div
+                  key={artist.id}
+                  className="trending-item"
+                  onClick={() => onSelectItem({ id: artist.id, name: artist.name, type: 'artists' })}
+                >
+                  {artist.cover_art && <img src={artist.cover_art} alt={artist.name} className="trending-item__image" />}
+                  <div className="trending-item__info">
+                    <span className="trending-item__name">{artist.name}</span>
+                    <span className="trending-item__count">{artist.count} listeners</span>
+                  </div>
+                </div>
+              ))}
+              {trendingArtists.length === 0 && <p className="section-placeholder">No trending artists found</p>}
+            </div>
           </div>
         </div>
       </motion.section>

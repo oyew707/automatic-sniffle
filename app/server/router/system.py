@@ -10,11 +10,14 @@ Email:   eo2233@nyu.edu
 import os
 from dotenv import load_dotenv
 from fastapi import APIRouter, status, HTTPException
+from app.db.schema import LikeType
+from app.db.repository.song_repo import get_trending_songs
+from app.db.repository.playlist_repo import get_trending_playlists
+from app.db.repository.artist_repo import get_trending_artists
 from app.utils.logger import get_logger
 from fastapi.responses import PlainTextResponse
 
 # Constants
-clerk_client = Clerk(bearer_auth=os.getenv("CLERK_SECRET_KEY"))
 WD = os.getcwd()
 load_dotenv()
 loglevel = os.getenv("LOGLEVEL", "info")
@@ -63,3 +66,38 @@ def get_robots_txt():
             detail="Error occurred while fetching robots.txt file",
         )
     return "\n".join(contents)
+
+@router.get("/api/trending/{target_type}", status_code=status.HTTP_200_OK)
+def get_trending(limit: int = 10, target_type: LikeType = LikeType.SONG) -> list[dict[str, str]]:
+    """
+    -------------------------------------------------------
+    Fetches trending songs based on the number of listens.
+    -------------------------------------------------------
+    Parameters:
+       limit - The maximum number of trending songs to fetch (int)
+    Returns:
+       songs - The fetched trending songs (list[dict])
+    -------------------------------------------------------
+    """
+    try:
+        if target_type == LikeType.SONG:
+            trending_items = get_trending_songs(limit=limit)
+        elif target_type == LikeType.PLAYLIST:
+            trending_items = get_trending_playlists(limit=limit)
+        elif target_type == LikeType.ARTIST:
+            trending_items = get_trending_artists(limit=limit)
+        else:
+            logger.error(f"Invalid target_type: {target_type}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid target_type: {target_type}",
+            )
+    except HTTPException as e:
+        raise e
+    except Exception as e:
+        logger.error(f"Error occurred while fetching trending items: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error occurred while fetching trending items",
+        )
+    return trending_items

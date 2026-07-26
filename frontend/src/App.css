@@ -400,6 +400,49 @@ body {
 .charts-section .charts-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .charts-col__title { font-size: 1rem; font-weight: 600; margin-bottom: 12px; color: var(--text-muted); }
 
+.trending-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.trending-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.trending-item:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.trending-item__image {
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.trending-item__info {
+  display: flex;
+  flex-direction: column;
+}
+
+.trending-item__name {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.trending-item__count {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
 .ai-prompt-box {
   display: flex;
   align-items: center;

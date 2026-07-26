@@ -20,7 +20,7 @@ from app.db.repository.base_db import (
     fetch_all,
     upsert_one,
 )
-from app.db.schema import Song
+from app.db.schema import LikeType, Song, UserListens
 from app.utils.logger import get_logger
 
 
@@ -153,5 +153,34 @@ def get_all_embeddings() -> list[dict[str, Any]]:
     query = "SELECT * FROM embeddings"
     logger.debug(f"Fetching all embeddings with query: {query}")
     rows = fetch_all(query)
+    return rows if rows else []
+
+def get_trending_songs(limit: int = 10) -> list[dict[str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches trending songs based on the number of listens.
+    -------------------------------------------------------
+    Parameters:
+       limit - The maximum number of songs to fetch (int)
+    Returns:
+       songs - The fetched trending songs (list[dict])
+    -------------------------------------------------------
+    """
+    query = f"""
+        SELECT 
+            s.song_id AS id, 
+            ANY_VALUE(s.title) AS name, 
+            ANY_VALUE(s.meta.cover_art) AS cover_art,
+            SUM(ul.listen_count) AS count
+        FROM {Song.__tablename__} s
+        LEFT JOIN {UserListens.__tablename__} ul 
+            ON s.song_id = ul.target_id
+            AND ul.target_type = %(target_type)s
+        GROUP BY s.song_id
+        ORDER BY count DESC
+        LIMIT %(limit)s
+    """
+    params = {"limit": limit, "target_type": LikeType.SONG}
+    rows = fetch_all(query, params)
     return rows if rows else []
 

@@ -58,7 +58,7 @@ function ActiveView() {
       setAuthToken(null);
     }
   }, [isSignedIn, isLoaded, getToken, setAuthToken]);
-  
+
   function handleSelectHeaderItem(item: HeaderItem) {
     if (item.type === 'artists') {
       // Open artist page
@@ -88,7 +88,7 @@ function ActiveView() {
     return <PlaylistPage playlistId={activePage.id} />;
   }
 
-  const views = { home: <HomePage />, explore: <ExplorePage />, library: <LibraryPage onSelectItem={handleSelectHeaderItem} /> };
+  const views = { home: <HomePage onSelectItem={handleSelectHeaderItem} />, explore: <ExplorePage onSelectItem={handleSelectHeaderItem} />, library: <LibraryPage onSelectItem={handleSelectHeaderItem} /> };
   return (
     <AnimatePresence mode="wait">
       <motion.div
