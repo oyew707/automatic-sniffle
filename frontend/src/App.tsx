@@ -43,15 +43,38 @@ type HeaderItem = {
  * -------------------------------------------------------
  */
 function ActiveView() {
-  const { activePage } = usePlayerStore();
+  const { playSong, setPlayerOpen, recentlyPlayed, activePage, setActivePage } = usePlayerStore();
+
+    function handleSelectHeaderItem(item: HeaderItem) {
+    if (item.type === 'artists') {
+      // Open artist page
+      setActivePage({ kind: 'artist', id: item.id });
+    } else if (item.type === 'playlists') {
+      // Open playlist page
+      setActivePage({ kind: 'playlist', id: item.id });
+    } else {
+      // For songs, play the song and open the player
+      const cachedSong = recentlyPlayed.find(s => s.song_id === item.id);
+      if (cachedSong) {
+        playSong(cachedSong, { kind: 'catalog' });
+      } else {
+        getSong(item.id).then(song => {
+          playSong(song, { kind: 'catalog' });
+        });
+      }
+      setPlayerOpen(true);
+
+    }
+  }
 
   // Playlist / artist pages override the sidebar-driven view
   if (activePage.kind === 'artist') {
-    return <ArtistPage artistId={activePage.id} />;
+    return <ArtistPage artistId={activePage.id} onSelectItem={handleSelectHeaderItem} />;
   } else if (activePage.kind === 'playlist') {
     return <PlaylistPage playlistId={activePage.id} />;
   }
-  const views = { home: <HomePage />, explore: <ExplorePage />, library: <LibraryPage /> };
+
+  const views = { home: <HomePage />, explore: <ExplorePage />, library: <LibraryPage onSelectItem={handleSelectHeaderItem} /> };
   return (
     <AnimatePresence mode="wait">
       <motion.div

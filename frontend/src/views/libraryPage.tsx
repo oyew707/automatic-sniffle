@@ -8,32 +8,37 @@
  */
 
 // Imports
-import { useAuth, SignedIn, SignedOut } from "@clerk/clerk-react"; 
+import { useAuth, SignedIn, SignedOut } from "@clerk/clerk-react";
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2 } from 'lucide-react';
 import { usePlayerStore, type LibraryTab } from '../store/playerStore';
 import {
   getPlaylistIndex, createPlaylist, deletePlaylist,
-  getPlaylistSongs,
 } from '../api';
 import type { PlaylistIndexEntry } from '../types';
+import type { HeaderItem } from '../components/header';
 
 // Constants
 const TABS: { key: LibraryTab; label: string }[] = [
-  { key: 'playlists',       label: 'Playlists' },
-  { key: 'liked',           label: 'Liked Songs' },
+  { key: 'playlists', label: 'Playlists' },
+  { key: 'liked', label: 'Liked Songs' },
   { key: 'liked-playlists', label: 'Liked Playlists' },
 ];
+
+interface InputProps {
+  onSelectItem: (item: HeaderItem) => void;
+}
 
 /**
  * -------------------------------------------------------
  * Library Page — Playlists / Liked Songs / Liked Playlists
  * -------------------------------------------------------
+ * @param onSelectItem - Function to handle item selection
  * @returns The rendered LibraryPage component
  * -------------------------------------------------------
  */
-export function LibraryPage() {
+export function LibraryPage({ onSelectItem }: InputProps) {
   const { libraryTab, setLibraryTab } = usePlayerStore();
 
   return (
@@ -69,9 +74,9 @@ export function LibraryPage() {
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.2 }}
           >
-            {libraryTab === 'playlists'       && <PlaylistsPanel />}
-            {libraryTab === 'liked'           && <LikedSongsPanel />}
-            {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel />}
+            {libraryTab === 'playlists' && <PlaylistsPanel onSelectItem={onSelectItem} />}
+            {libraryTab === 'liked' && <LikedSongsPanel onSelectItem={onSelectItem} />}
+            {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel onSelectItem={onSelectItem} />}
           </motion.div>
         </AnimatePresence>
       </SignedIn>
@@ -89,15 +94,14 @@ export function LibraryPage() {
  * -------------------------------------------------------
  * Playlists Panel
  * -------------------------------------------------------
- * @param 
- * @returns 
+ * @param onSelectItem - Function to handle item selection
+ * @returns JSX.Element representing the playlists panel
  * -------------------------------------------------------
  */
-function PlaylistsPanel() {
+function PlaylistsPanel({ onSelectItem }: InputProps) {
   const [playlists, setPlaylists] = useState<PlaylistIndexEntry[]>([]);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
-  const { playSong } = usePlayerStore();
   const { getToken } = useAuth();
 
   const reload = () => getToken().then((t) => getPlaylistIndex(t ?? '')).then(setPlaylists).catch(console.error);
@@ -124,12 +128,6 @@ function PlaylistsPanel() {
     }
     await deletePlaylist(id, token);
     reload();
-  };
-
-  const handlePlay = async (id: string) => {
-    const token = await getToken();
-    const songs = await getPlaylistSongs(id, token ?? '');
-    if (songs[0]) playSong(songs[0], { kind: 'playlist', playlistId: id, songs }, songs.slice(1));
   };
 
   return (
@@ -160,7 +158,7 @@ function PlaylistsPanel() {
             key={p.playlist_id}
             className="lib-list__item"
             whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
-            onClick={() => handlePlay(p.playlist_id)}
+            onClick={() => onSelectItem({ id: p.playlist_id, name: p.name, type: 'playlists' })}
           >
             <div className="result-thumb">▶</div>
             <span className="lib-list__name">{p.name}</span>
@@ -180,13 +178,13 @@ function PlaylistsPanel() {
 
 /**
  * -------------------------------------------------------
- * 
+ * Liked Songs Panel
  * -------------------------------------------------------
- * @param 
- * @returns 
+ * @param onSelectItem - Function to handle item selection
+ * @returns JSX.Element representing the liked songs panel
  * -------------------------------------------------------
  */
-function LikedSongsPanel() {
+function LikedSongsPanel({ onSelectItem }: InputProps) {
   const { likedSongIds, toggleLike } = usePlayerStore();
   // In a real app you'd maintain a likedSongs: Song[] array in the store.
   // For now, show IDs with a play action; enhance once getSongById is available.
@@ -198,7 +196,12 @@ function LikedSongsPanel() {
     <div className="lib-panel">
       <ul className="lib-list">
         {ids.map((id) => (
-          <motion.li key={id} className="lib-list__item" whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}>
+          <motion.li
+            key={id}
+            className="lib-list__item"
+            whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
+            onClick={() => onSelectItem({ id, name: id, type: 'songs' })}
+          >
             <div className="result-thumb">♥</div>
             <span className="lib-list__name">{id}</span>
             <button className="lib-list__delete" onClick={() => toggleLike(id, 'song')}>
@@ -213,14 +216,14 @@ function LikedSongsPanel() {
 
 /**
  * -------------------------------------------------------
- * 
+ * Liked Playlists Panel
  * -------------------------------------------------------
- * @param 
- * @returns 
+ * @param onSelectItem - Function to handle item selection
+ * @returns JSX.Element representing the liked playlists panel
  * -------------------------------------------------------
  */
-function LikedPlaylistsPanel() {
-    const { likedPlaylistIds, toggleLike } = usePlayerStore();
+function LikedPlaylistsPanel({ onSelectItem }: InputProps) {
+  const { likedPlaylistIds, toggleLike } = usePlayerStore();
   // In a real app you'd maintain a likedSongs: Song[] array in the store.
   // For now, show IDs with a play action; enhance once getSongById is available.
   const ids = [...likedPlaylistIds];
@@ -231,7 +234,12 @@ function LikedPlaylistsPanel() {
     <div className="lib-panel">
       <ul className="lib-list">
         {ids.map((id) => (
-          <motion.li key={id} className="lib-list__item" whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}>
+          <motion.li
+            key={id}
+            className="lib-list__item"
+            whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
+            onClick={() => onSelectItem({ id, name: id, type: 'playlists' })}
+          >
             <div className="result-thumb">♥</div>
             <span className="lib-list__name">{id}</span>
             <button className="lib-list__delete" onClick={() => toggleLike(id, 'playlist')}>

@@ -15,10 +15,12 @@ import { usePlayerStore } from '../store/playerStore';
 import { getArtist, getArtistSongs } from '../api';
 import { SongRow } from '../components/songRow';
 import type { Artist, Song } from '../types';
+import type { HeaderItem } from '../components/header';
 
 // Constants
 interface ArtistPageProps {
   artistId: string;
+  onSelectItem: (item: HeaderItem) => void;
 }
 
 const fadeUp = {
@@ -32,10 +34,11 @@ const item = { hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0 } };
  * Artist Page Component — Displays artist information, songs, and albums
  * -------------------------------------------------------
  * @param artistId The ID of the artist to display
+ * @param onSelectItem Optional callback for handling Album selection
  * @returns The artist page component
  * -------------------------------------------------------
  */
-export function ArtistPage({ artistId }: ArtistPageProps) {
+export function ArtistPage({ artistId, onSelectItem }: ArtistPageProps) {
   const { playSong } = usePlayerStore();
 
   const [artist, setArtist]   = useState<Artist | null>(null);
@@ -148,6 +151,7 @@ export function ArtistPage({ artistId }: ArtistPageProps) {
                 className="album-card"
                 whileHover={{ scale: 1.04 }}
                 whileTap={{ scale: 0.97 }}
+                onClick={() => onSelectItem({ id: album.id, name: album.name, type: 'playlists' })}
               >
                 {album.cover
                   ? <img src={album.cover} alt={album.name} className="album-card__art" />
