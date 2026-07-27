@@ -59,6 +59,7 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
         await fetchLikedSongs(authToken);
         await fetchLikedPlaylists(authToken);
       } catch (e) {
+        console.error(e);
         setError('Failed to load playlist.');
       } finally {
         setLoading(false);

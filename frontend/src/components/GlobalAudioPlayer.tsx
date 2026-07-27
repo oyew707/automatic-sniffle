@@ -31,7 +31,7 @@ export function GlobalAudioPlayer() {
     const { getToken } = useAuth();
     const {
         currentTrack, playerOpen, setPlayerOpen, setQueueOpen,
-        playNext, playPrevious, toggleLike, isLiked, 
+        playNext, playPrevious, toggleLike, isLiked,
         isPlaying, setIsPlaying, lyricsVisible, setLyricsVisible,
     } = usePlayerStore();
 
@@ -259,15 +259,30 @@ export function GlobalAudioPlayer() {
                                         >
                                             {lyrics.length === 0
                                                 ? <p className="fp-lyrics__empty">No lyrics available.</p>
-                                                : lyrics.map((line, i) => (
-                                                    <motion.p
-                                                        key={i}
-                                                        className={`fp-lyrics__line ${i === activeLine ? 'fp-lyrics__line--active' : ''}`}
-                                                        animate={{ opacity: i === activeLine ? 1 : 0.4, scale: i === activeLine ? 1.04 : 1 }}
-                                                    >
-                                                        {line.text || '♪'}
-                                                    </motion.p>
-                                                ))
+                                                : (() => {
+                                                    const startIndex = Math.max(0, activeLine - 2);
+                                                    const endIndex = Math.min(lyrics.length, activeLine + 3);
+                                                    const visibleLyrics = lyrics.slice(startIndex, endIndex);
+
+                                                    return visibleLyrics.map((line, i) => {
+                                                        const originalIndex = startIndex + i;
+                                                        return (
+                                                            <motion.p
+                                                                key={originalIndex}
+                                                                className={`fp-lyrics__line ${originalIndex === activeLine ? 'fp-lyrics__line--active' : ''}`}
+                                                                initial={{ opacity: 0, y: 10 }}
+                                                                animate={{
+                                                                    opacity: originalIndex === activeLine ? 1 : 0.4,
+                                                                    scale: originalIndex === activeLine ? 1.04 : 1,
+                                                                    y: 0
+                                                                }}
+                                                                exit={{ opacity: 0, y: -10 }}
+                                                            >
+                                                                {line.text || '♪'}
+                                                            </motion.p>
+                                                        );
+                                                    });
+                                                })()
                                             }
                                         </motion.div>
                                     )}
