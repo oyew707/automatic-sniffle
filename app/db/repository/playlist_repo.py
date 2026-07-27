@@ -653,7 +653,7 @@ def get_trending_playlists(limit: int = 10) -> list[dict[str, Any]]:
             SUM(ul.listen_count) AS count, 
             ANY_VALUE(p.cover_art) AS cover_art
         FROM {Playlist.__tablename__} p
-        LEFT JOIN {UserListens.__tablename__} ul 
+        INNER JOIN {UserListens.__tablename__} ul 
             ON p.playlist_id = ul.target_id
             AND ul.target_type = %(target_type)s
         WHERE p.public = TRUE
