@@ -58,7 +58,7 @@ export function HomePage({ onSelectItem }: InputProps) {
   // Fetch recently played songs 
   useEffect(() => {
     getToken().then((authToken) => {
-      fetchRecentlyPlayed(authToken);
+      fetchRecentlyPlayed(authToken, 5);
     });
     getTrendingItems("song", 5).then((trending) => {
       console.log('Trending songs:', trending);

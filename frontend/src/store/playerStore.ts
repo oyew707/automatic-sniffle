@@ -58,7 +58,7 @@ interface PlayerStore {
 
     fetchLikedSongs: (token: string | null) => Promise<void>;
     fetchLikedPlaylists: (token: string | null) => Promise<void>;
-    fetchRecentlyPlayed: (token: string | null) => Promise<void>;
+    fetchRecentlyPlayed: (token: string | null, limit?: number) => Promise<void>;
 
     setLibraryTab: (t: LibraryTab) => void;
     setPlayerOpen: (v: boolean) => void;
@@ -178,11 +178,12 @@ export const usePlayerStore = create<PlayerStore>()(
                     console.error('Failed to fetch liked playlists:', error);
                 }
             },
-            fetchRecentlyPlayed: async (token: string | null) => {
+            fetchRecentlyPlayed: async (token: string | null, limit: number = 10) => {
                 if (!token) return;
                 try {
                     const recentlyPlayedIds = await getRecentlyPlayedSongs(token);
-                    const songPromises = recentlyPlayedIds.map(async (songId) => {
+                    const limitedIds = recentlyPlayedIds.slice(0, limit);
+                    const songPromises = limitedIds.map(async (songId) => {
                         const song = await getSong(songId);
                         return song;
                     });

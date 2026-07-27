@@ -14,7 +14,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2 } from 'lucide-react';
 import { usePlayerStore, type LibraryTab } from '../store/playerStore';
 import {
-  getPlaylistIndex, createPlaylist, deletePlaylist,
+  getPlaylistIndex, createPlaylist, deletePlaylist, getSong, getPlaylist
 } from '../api';
 import type { PlaylistIndexEntry } from '../types';
 import type { HeaderItem } from '../components/header';
@@ -188,6 +188,7 @@ function LikedSongsPanel({ onSelectItem }: InputProps) {
   const { likedSongIds, toggleLike } = usePlayerStore();
   const { getToken } = useAuth();
   const ids = [...likedSongIds];
+  const [songs, setSongs] = useState<{ id: string; name: string, cover_art: string }[]>([]);
   const [authToken, setAuthToken] = useState<string | null>(null);
 
   if (!ids.length) return <p className="section-placeholder">No liked songs yet. Hit ♥ on any track!</p>;
@@ -200,19 +201,36 @@ function LikedSongsPanel({ onSelectItem }: InputProps) {
     });
   }, [getToken]);
 
+  useEffect(() => {
+    const fetchSongs = async () => {
+      try {
+        // TODO: Consider batching requests or using a single endpoint to fetch multiple songs to reduce the number of API calls.
+        const songPromises = ids.map((id) => getSong(id));
+        const songData = await Promise.all(songPromises);
+        setSongs(songData.map((s) => ({ id: s.song_id, name: s.title, cover_art: s.meta.cover_art ?? '' })));
+      } catch (error) {
+        console.error("Error fetching liked songs:", error);
+      }
+    };
+    fetchSongs();
+  }, []);
+
   return (
     <div className="lib-panel">
       <ul className="lib-list">
-        {ids.map((id) => (
+        {songs.map((song: { id: string; name: string, cover_art: string }) => (
           <motion.li
-            key={id}
+            key={song.id}
             className="lib-list__item"
             whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
-            onClick={() => onSelectItem({ id, name: id, type: 'songs' })}
+            onClick={() => onSelectItem({ id: song.id, name: song.name, type: 'songs' })}
           >
-            <div className="result-thumb">♥</div>
-            <span className="lib-list__name">{id}</span>
-            <button className="lib-list__delete" onClick={() => toggleLike(authToken, id, 'song')}>
+            {song.cover_art
+              ? <img src={song.cover_art} alt={song.name} className="result-thumb" />
+              : <img src={song.cover_art} alt={song.name} className="result-thumb" />
+            }
+            <span className="lib-list__name">{song.name}</span>
+            <button className="lib-list__delete" onClick={() => toggleLike(authToken, song.id, 'song')}>
               <Trash2 size={16} />
             </button>
           </motion.li>
@@ -234,6 +252,7 @@ function LikedPlaylistsPanel({ onSelectItem }: InputProps) {
   const { likedPlaylistIds, toggleLike } = usePlayerStore();
   const { getToken } = useAuth();
   const ids = [...likedPlaylistIds];
+  const [playlists, setPlaylists] = useState<{ id: string; name: string, cover_art: string }[]>([]);
   const [authToken, setAuthToken] = useState<string | null>(null);
 
   useEffect(() => {
@@ -244,21 +263,39 @@ function LikedPlaylistsPanel({ onSelectItem }: InputProps) {
     });
   }, [getToken]);
 
+  useEffect(() => {
+    const fetchPlaylists = async () => {
+      if (!authToken) return;
+      try {
+        // TODO: Consider batching requests or using a single endpoint to fetch multiple playlists to reduce the number of API calls.
+        const playlistPromises = ids.map((id) => getPlaylist(id, authToken));
+        const playlistData = await Promise.all(playlistPromises);
+        setPlaylists(playlistData.map((p) => ({ id: p?.playlist_id ?? '', name: p?.name ?? '', cover_art: p?.cover_art ?? '' })));
+      } catch (error) {
+        console.error("Error fetching liked playlists:", error);
+      }
+    };
+    fetchPlaylists();
+  }, []);
+
   if (!ids.length) return <p className="section-placeholder">No liked playlists yet. Hit ♥ on any playlist!</p>;
 
   return (
     <div className="lib-panel">
       <ul className="lib-list">
-        {ids.map((id) => (
+        {playlists.map((playlist) => (
           <motion.li
-            key={id}
+            key={playlist.id}
             className="lib-list__item"
             whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
-            onClick={() => onSelectItem({ id, name: id, type: 'playlists' })}
+            onClick={() => onSelectItem({ id: playlist.id, name: playlist.name, type: 'playlists' })}
           >
-            <div className="result-thumb">♥</div>
-            <span className="lib-list__name">{id}</span>
-            <button className="lib-list__delete" onClick={() => toggleLike(authToken, id, 'playlist')}>
+            {playlist.cover_art
+              ? <img src={playlist.cover_art} alt={playlist.name} className="result-thumb" />
+              : <img src={playlist.cover_art} alt={playlist.name} className="result-thumb" />
+            }
+            <span className="lib-list__name">{playlist.name}</span>
+            <button className="lib-list__delete" onClick={() => toggleLike(authToken, playlist.id, 'playlist')}>
               <Trash2 size={16} />
             </button>
           </motion.li>
