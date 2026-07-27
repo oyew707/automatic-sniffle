@@ -66,6 +66,12 @@ async function mutateJSON<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', 
     if (!response.ok) {
         throw new Error(`Request to ${path} failed: ${response.status} ${response.statusText}`);
     }
+
+    // If the status is 204, there is no content to parse
+    if (response.status === 204) {
+        return {} as T;
+    }
+    
     const data = response.json();
     return data as Promise<T>;
 
