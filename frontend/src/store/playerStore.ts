@@ -59,9 +59,9 @@ interface PlayerStore {
     removeFromQueue: (index: number) => void;
     reorderQueue: (oldIndex: number, newIndex: number) => void;
 
-    fetchLikedSongs: () => Promise<void>;
-    fetchLikedPlaylists: () => Promise<void>;
-    fetchRecentlyPlayed: () => Promise<void>;
+    fetchLikedSongs: (token: string | null) => Promise<void>;
+    fetchLikedPlaylists: (token: string | null) => Promise<void>;
+    fetchRecentlyPlayed: (token: string | null) => Promise<void>;
 
     setAuthToken: (token: string | null) => void;
     setLibraryTab: (t: LibraryTab) => void;
@@ -70,7 +70,7 @@ interface PlayerStore {
     setLyricsVisible: (v: boolean) => void;
     setActivePage: (p: ActivePage) => void;
 
-    toggleLike: (itemId: string, targetType: 'song' | 'playlist') => void;
+    toggleLike: (token: string | null, itemId: string, targetType: 'song' | 'playlist') => void;
     isLiked: (itemId: string, targetType: 'song' | 'playlist') => boolean;
 }
 
@@ -179,21 +179,19 @@ export const usePlayerStore = create<PlayerStore>()(
                     console.error('Failed to fetch liked songs:', error);
                 }
             },
-            fetchLikedPlaylists: async () => {
-                const { authToken } = get();
-                if (!authToken) return;
+            fetchLikedPlaylists: async (token: string | null) => {
+                if (!token) return;
                 try {
-                    const likedIds = await getLikedItems(authToken, 'playlist');
+                    const likedIds = await getLikedItems(token, 'playlist');
                     set({ likedPlaylistIds: new Set(likedIds) });
                 } catch (error) {
                     console.error('Failed to fetch liked playlists:', error);
                 }
             },
-            fetchRecentlyPlayed: async () => {
-                const { authToken } = get();
-                if (!authToken) return;
+            fetchRecentlyPlayed: async (token: string | null) => {
+                if (!token) return;
                 try {
-                    const recentlyPlayedIds = await getRecentlyPlayedSongs(authToken);
+                    const recentlyPlayedIds = await getRecentlyPlayedSongs(token);
                     const songPromises = recentlyPlayedIds.map(async (songId) => {
                         const song = await getSong(songId);
                         return song;
@@ -204,9 +202,9 @@ export const usePlayerStore = create<PlayerStore>()(
                     console.error('Failed to fetch recently played songs:', error);
                 }
             },
-            toggleLike: async (itemId: string, targetType: 'song' | 'playlist') => {
-                const { authToken, likedSongIds, likedPlaylistIds } = get();
-                if (!authToken) {
+            toggleLike: async (token: string | null, itemId: string, targetType: 'song' | 'playlist') => {
+                const { likedSongIds, likedPlaylistIds } = get();
+                if (!token) {
                     console.warn('Cannot toggle like status without auth token.'); 
                     return;               
                 };
@@ -227,9 +225,9 @@ export const usePlayerStore = create<PlayerStore>()(
                 // Call the API to update the like status
                 try {
                     if (isCurrentlyLiked) {
-                        await unlikeItem(authToken, itemId, targetType);
+                        await unlikeItem(token, itemId, targetType);
                     } else {
-                        await likeItem(authToken, itemId, targetType);
+                        await likeItem(token, itemId, targetType);
                     }
                 } catch (error) {
                     console.error('Failed to update like status, rolling back:', error);

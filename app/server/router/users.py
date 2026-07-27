@@ -228,7 +228,7 @@ def unlike_item(target_type: str, item_id: str, request: Request):
 
 
 router.get(
-    "/api/user/likes/${target_type}",
+    "/api/user/likes/{target_type}",
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
     dependencies=[Depends(verify_request)],

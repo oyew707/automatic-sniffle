@@ -30,7 +30,7 @@ interface PlaylistPageProps {
  * -------------------------------------------------------
  */
 export function PlaylistPage({ playlistId }: PlaylistPageProps) {
-  const { playSong, addToQueue, isLiked, toggleLike, fetchLikedSongs, fetchLikedPlaylists } = usePlayerStore();
+  const { playSong, addToQueue, isLiked, toggleLike, fetchLikedSongs, fetchLikedPlaylists, authToken } = usePlayerStore();
 
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
   const [songs, setSongs] = useState<Song[]>([]);
@@ -51,8 +51,8 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
         setSongs(sgs);
 
         // Refresh liked songs and playlists to ensure the like status is up-to-date
-        await fetchLikedSongs();
-        await fetchLikedPlaylists();
+        await fetchLikedSongs(authToken);
+        await fetchLikedPlaylists(authToken);
       } catch (e) {
         setError('Failed to load playlist.');
       } finally {
@@ -61,7 +61,7 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
     };
 
     loadPlaylist();
-  }, [playlistId]);
+  }, [playlistId, authToken]);
 
   // Close menu on outside click
   useEffect(() => {
@@ -94,7 +94,7 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
   }
 
   function handleToggleLike() {
-    toggleLike(playlistId, 'playlist');
+    toggleLike(authToken, playlistId, 'playlist');
   }
 
   const year = playlist

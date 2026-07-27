@@ -56,14 +56,14 @@ export function HomePage({ onSelectItem }: InputProps) {
 
   // Fetch recently played songs 
   useEffect(() => {
-    fetchRecentlyPlayed();
+    fetchRecentlyPlayed(authToken);
     getTrendingItems("song", 5).then((trending) => {
       console.log('Trending songs:', trending);
       setTrendingSongs(trending);
     }).catch((error) => {
       console.error('Error fetching trending songs:', error);
     });
-  }, [fetchRecentlyPlayed, authToken]);
+  }, [authToken]);
 
   return (
     <motion.div

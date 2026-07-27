@@ -185,7 +185,7 @@ function PlaylistsPanel({ onSelectItem }: InputProps) {
  * -------------------------------------------------------
  */
 function LikedSongsPanel({ onSelectItem }: InputProps) {
-  const { likedSongIds, toggleLike } = usePlayerStore();
+  const { likedSongIds, toggleLike, authToken } = usePlayerStore();
   // In a real app you'd maintain a likedSongs: Song[] array in the store.
   // For now, show IDs with a play action; enhance once getSongById is available.
   const ids = [...likedSongIds];
@@ -204,7 +204,7 @@ function LikedSongsPanel({ onSelectItem }: InputProps) {
           >
             <div className="result-thumb">♥</div>
             <span className="lib-list__name">{id}</span>
-            <button className="lib-list__delete" onClick={() => toggleLike(id, 'song')}>
+            <button className="lib-list__delete" onClick={() => toggleLike(authToken, id, 'song')}>
               <Trash2 size={16} />
             </button>
           </motion.li>
@@ -223,7 +223,7 @@ function LikedSongsPanel({ onSelectItem }: InputProps) {
  * -------------------------------------------------------
  */
 function LikedPlaylistsPanel({ onSelectItem }: InputProps) {
-  const { likedPlaylistIds, toggleLike } = usePlayerStore();
+  const { likedPlaylistIds, toggleLike, authToken } = usePlayerStore();
   // In a real app you'd maintain a likedSongs: Song[] array in the store.
   // For now, show IDs with a play action; enhance once getSongById is available.
   const ids = [...likedPlaylistIds];
@@ -242,7 +242,7 @@ function LikedPlaylistsPanel({ onSelectItem }: InputProps) {
           >
             <div className="result-thumb">♥</div>
             <span className="lib-list__name">{id}</span>
-            <button className="lib-list__delete" onClick={() => toggleLike(id, 'playlist')}>
+            <button className="lib-list__delete" onClick={() => toggleLike(authToken, id, 'playlist')}>
               <Trash2 size={16} />
             </button>
           </motion.li>

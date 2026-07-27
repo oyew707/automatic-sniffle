@@ -178,7 +178,7 @@ def get_trending_artists(limit: int = 10) -> list[dict[str, Any]]:
             GROUP BY sam.artist_id
         )
         SELECT 
-            a.person_id,
+            a.person_id AS id,
             a.name,
             COALESCE(slc.total_count, 0) AS count,
             a.cover_art

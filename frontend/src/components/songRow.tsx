@@ -45,7 +45,7 @@ function formatDuration(seconds: number): string {
  * -------------------------------------------------------
  */
 export function SongRow({ song, index, source, allSongs }: SongRowProps) {
-  const { playSong, toggleLike, isLiked } = usePlayerStore();
+  const { playSong, toggleLike, isLiked, authToken } = usePlayerStore();
   const queue = allSongs.slice(index + 1);
   const liked = isLiked(song.song_id, 'song');
 
@@ -67,7 +67,7 @@ export function SongRow({ song, index, source, allSongs }: SongRowProps) {
         className={`song-row__like ${liked ? 'song-row__like--active' : ''}`}
         variants={{ hovered: { opacity: 1 } }}
         initial={{ opacity: 0 }}
-        onClick={(e) => { e.stopPropagation(); toggleLike(song.song_id, 'song'); }}
+        onClick={(e) => { e.stopPropagation(); toggleLike(authToken, song.song_id, 'song'); }}
         whileTap={{ scale: 0.8 }}
         aria-label={liked ? 'Unlike' : 'Like'}
       >

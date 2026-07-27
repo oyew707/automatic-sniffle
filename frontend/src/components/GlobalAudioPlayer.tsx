@@ -31,7 +31,7 @@ export function GlobalAudioPlayer() {
     const { getToken } = useAuth();
     const {
         currentTrack, playerOpen, setPlayerOpen, setQueueOpen,
-        playNext, playPrevious, toggleLike, isLiked,
+        playNext, playPrevious, toggleLike, isLiked, authToken,
         isPlaying, setIsPlaying, lyricsVisible, setLyricsVisible,
     } = usePlayerStore();
 
@@ -170,7 +170,7 @@ export function GlobalAudioPlayer() {
                                         </div>
                                         <motion.button
                                             className={`fp-like-btn ${isLiked(currentTrack.song_id, 'song') ? 'fp-like-btn--active' : ''}`}
-                                            onClick={() => toggleLike(currentTrack.song_id, 'song')}
+                                            onClick={() => toggleLike(authToken, currentTrack.song_id, 'song')}
                                             whileTap={{ scale: 0.8 }}
                                         >
                                             <Heart size={22} fill={isLiked(currentTrack.song_id, 'song') ? 'currentColor' : 'none'} />
@@ -278,7 +278,7 @@ export function GlobalAudioPlayer() {
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
                                 className={`fp-like-btn ${isLiked(currentTrack.song_id, 'song') ? 'fp-like-btn--active' : ''}`}
-                                onClick={() => toggleLike(currentTrack.song_id, 'song')}
+                                onClick={() => toggleLike(authToken, currentTrack.song_id, 'song')}
                                 whileTap={{ scale: 0.8 }}
                             >
                                 <Heart size={18} fill={isLiked(currentTrack.song_id, 'song') ? 'currentColor' : 'none'} />
