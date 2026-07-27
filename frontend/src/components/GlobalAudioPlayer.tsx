@@ -31,7 +31,7 @@ export function GlobalAudioPlayer() {
     const { getToken } = useAuth();
     const {
         currentTrack, playerOpen, setPlayerOpen, setQueueOpen,
-        playNext, playPrevious, toggleLike, isLiked, authToken,
+        playNext, playPrevious, toggleLike, isLiked, 
         isPlaying, setIsPlaying, lyricsVisible, setLyricsVisible,
     } = usePlayerStore();
 
@@ -40,6 +40,7 @@ export function GlobalAudioPlayer() {
     const [coverUrl, setCoverUrl] = useState<string | null>(null);
     const [currentTime, setCurrentTime] = useState<number>(0);
     const [lyrics, setLyrics] = useState<LyricLine[]>([]);
+    const [authToken, setAuthToken] = useState<string | null>(null);
     const coverUrlRef = useRef<string | null>(null);
     const audioRef = useRef<AudioPlayer>(null);
 
@@ -62,6 +63,7 @@ export function GlobalAudioPlayer() {
 
         getToken().then((t) => {
             const tokenVal = t;
+            setAuthToken(tokenVal);
             fetch(streamUrl(currentTrack.song_id), t ? { headers: { 'Authorization': `Bearer ${tokenVal}` } } : undefined)
                 .then((r) => r.blob())
                 .then((b) => parseBlob(b))

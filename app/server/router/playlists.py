@@ -66,11 +66,6 @@ def get_playlist_songs(playlist_id: str, request: Request):
             f"Fetching songs for playlist with ID: {playlist_id}",
         )
         res = get_songs_in_playlist(user_id, user_role, playlist_id)
-        if len(res) == 0:
-            raise HTTPException(
-                status_code=status.HTTP_501_NOT_IMPLEMENTED,
-                detail="Album not implemented yet",
-            )
     except AccessDeniedError as ade:
         logger.error(
             f"Access denied for user {user_id} to playlist {playlist_id}: {str(ade)}"

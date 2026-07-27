@@ -48,21 +48,17 @@ export function ArtistPage({ artistId, onSelectItem }: ArtistPageProps) {
   const [albums, setAlbums] = useState<Playlist[]>([]);
 
   useEffect(() => {
-    Promise.all([getArtist(artistId), getArtistSongs(artistId), ])
-      .then(([a, s]) => { setArtist(a); setSongs(s); })
-      .catch(() => setError('Failed to load artist.'))
-      .finally(() => setLoading(false));
-  }, [artistId]);
-
-  useEffect(() => {
-    Promise.all([getPlaylistIndex(),])
-      .then(async([p]) => { 
+    Promise.all([getArtist(artistId), getArtistSongs(artistId), getPlaylistIndex()])
+      .then(async ([a, s, p]) => { 
+        setArtist(a); 
+        setSongs(s); 
         const artistPlaylistsIndex = p.filter(pl => pl.user_ids.includes(artistId));
         const artistPlaylists = await Promise.all(artistPlaylistsIndex.map(pl => getPlaylist(pl.playlist_id)));
         setAlbums(artistPlaylists);
-       })
-      .catch(() => setError('Failed to load playlist.'))
-  }, []);
+      })
+      .catch(() => setError('Failed to load artist.'))
+      .finally(() => setLoading(false));
+  }, [artistId]);
 
   function handleShuffle() {
     if (!songs.length) return;

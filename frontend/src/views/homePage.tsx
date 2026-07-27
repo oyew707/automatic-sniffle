@@ -9,7 +9,7 @@
 
 // Imports
 import { motion } from 'framer-motion';
-import { useUser } from '@clerk/clerk-react';
+import { useAuth, useUser } from '@clerk/clerk-react';
 import { usePlayerStore } from '../store/playerStore';
 import type { Song, TrendingResponse } from '../types';
 import { useEffect, useState } from 'react';
@@ -51,19 +51,22 @@ function greeting() {
  */
 export function HomePage({ onSelectItem }: InputProps) {
   const { user } = useUser();
-  const { recentlyPlayed, fetchRecentlyPlayed, authToken } = usePlayerStore();
+  const { recentlyPlayed, fetchRecentlyPlayed } = usePlayerStore();
   const [trendingSongs, setTrendingSongs] = useState<TrendingResponse[]>([]);
+  const { getToken } = useAuth();
 
   // Fetch recently played songs 
   useEffect(() => {
-    fetchRecentlyPlayed(authToken);
+    getToken().then((authToken) => {
+      fetchRecentlyPlayed(authToken);
+    });
     getTrendingItems("song", 5).then((trending) => {
       console.log('Trending songs:', trending);
       setTrendingSongs(trending);
     }).catch((error) => {
       console.error('Error fetching trending songs:', error);
     });
-  }, [authToken]);
+  }, []);
 
   return (
     <motion.div

@@ -34,9 +34,6 @@ interface PlayerStore {
     isPlaying: boolean;
     source: PlaySource | null;
 
-    // ── Auth ──────────────────────────────────────────────
-    authToken: string | null;
-
     // ── UI State ──────────────────────────────────────────
     libraryTab: LibraryTab;
     playerOpen: boolean;       // fullscreen portal player
@@ -63,7 +60,6 @@ interface PlayerStore {
     fetchLikedPlaylists: (token: string | null) => Promise<void>;
     fetchRecentlyPlayed: (token: string | null) => Promise<void>;
 
-    setAuthToken: (token: string | null) => void;
     setLibraryTab: (t: LibraryTab) => void;
     setPlayerOpen: (v: boolean) => void;
     setQueueOpen: (v: boolean) => void;
@@ -91,7 +87,6 @@ export const usePlayerStore = create<PlayerStore>()(
             history: [],
             isPlaying: false,
             source: null,
-            authToken: null,
             libraryTab: 'playlists',
             playerOpen: false,
             queueOpen: false,
@@ -100,10 +95,6 @@ export const usePlayerStore = create<PlayerStore>()(
             likedPlaylistIds: new Set<string>(),
             recentlyPlayed: [],
             activePage: { kind: 'view', view: 'home' },
-
-            // ── Auth actions ──────────────────────────────────
-            setAuthToken: (token: string | null) => set({ authToken: token }),
-
 
             // ── Playback actions ──────────────────────────────
             playSong: (song: Song, source: PlaySource, incomingQueue = []) => {
@@ -169,11 +160,10 @@ export const usePlayerStore = create<PlayerStore>()(
             setActivePage: (p: ActivePage) => set({ activePage: p }),
 
             // ── Library actions ───────────────────────────────
-            fetchLikedSongs: async () => {
-                const { authToken } = get();
-                if (!authToken) return;
+            fetchLikedSongs: async (token: string | null) => {
+                if (!token) return;
                 try {
-                    const likedIds = await getLikedItems(authToken, 'song');
+                    const likedIds = await getLikedItems(token, 'song');
                     set({ likedSongIds: new Set(likedIds) });
                 } catch (error) {
                     console.error('Failed to fetch liked songs:', error);
@@ -248,7 +238,6 @@ export const usePlayerStore = create<PlayerStore>()(
                 likedPlaylistIds: [...s.likedPlaylistIds],
                 recentlyPlayed: s.recentlyPlayed,
                 activePage: s.activePage,
-                authToken: s.authToken,
             }),
            merge: (persisted: unknown, current) => {
                 const p = persisted as {
@@ -256,7 +245,6 @@ export const usePlayerStore = create<PlayerStore>()(
                     likedSongIds: string[];
                     recentlyPlayed: Song[];
                     activePage: ActivePage;
-                    authToken: string | null;
                 };
                 return {
                     ...current,

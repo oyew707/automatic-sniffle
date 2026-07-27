@@ -15,6 +15,7 @@ import { usePlayerStore } from '../store/playerStore';
 import { getPlaylist, getPlaylistSongs } from '../api';
 import { SongRow } from '../components/songRow';
 import type { Playlist, Song } from '../types';
+import { useAuth } from '@clerk/clerk-react';
 
 // Constants
 interface PlaylistPageProps {
@@ -30,7 +31,8 @@ interface PlaylistPageProps {
  * -------------------------------------------------------
  */
 export function PlaylistPage({ playlistId }: PlaylistPageProps) {
-  const { playSong, addToQueue, isLiked, toggleLike, fetchLikedSongs, fetchLikedPlaylists, authToken } = usePlayerStore();
+  const { playSong, addToQueue, isLiked, toggleLike, fetchLikedSongs, fetchLikedPlaylists } = usePlayerStore();
+  const { getToken } = useAuth();
 
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
   const [songs, setSongs] = useState<Song[]>([]);
@@ -39,13 +41,16 @@ export function PlaylistPage({ playlistId }: PlaylistPageProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   let liked = isLiked(playlistId, 'playlist');
+  const [authToken, setAuthToken] = useState<string | null>(null);
 
   useEffect(() => {
     const loadPlaylist = async () => {
+      const token = await getToken();
+      setAuthToken(token);
       try {
         const [pl, sgs] = await Promise.all([
-          getPlaylist(playlistId),
-          getPlaylistSongs(playlistId)
+          token ? getPlaylist(playlistId, token) : getPlaylist(playlistId),
+          token ? getPlaylistSongs(playlistId, token) : getPlaylistSongs(playlistId)
         ]);
         setPlaylist(pl);
         setSongs(sgs);

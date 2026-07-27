@@ -185,12 +185,20 @@ function PlaylistsPanel({ onSelectItem }: InputProps) {
  * -------------------------------------------------------
  */
 function LikedSongsPanel({ onSelectItem }: InputProps) {
-  const { likedSongIds, toggleLike, authToken } = usePlayerStore();
-  // In a real app you'd maintain a likedSongs: Song[] array in the store.
-  // For now, show IDs with a play action; enhance once getSongById is available.
+  const { likedSongIds, toggleLike } = usePlayerStore();
+  const { getToken } = useAuth();
   const ids = [...likedSongIds];
+  const [authToken, setAuthToken] = useState<string | null>(null);
 
   if (!ids.length) return <p className="section-placeholder">No liked songs yet. Hit ♥ on any track!</p>;
+
+  useEffect(() => {
+    getToken().then((token) => {
+      if (token) {
+        setAuthToken(token);
+      }
+    });
+  }, [getToken]);
 
   return (
     <div className="lib-panel">
@@ -223,10 +231,18 @@ function LikedSongsPanel({ onSelectItem }: InputProps) {
  * -------------------------------------------------------
  */
 function LikedPlaylistsPanel({ onSelectItem }: InputProps) {
-  const { likedPlaylistIds, toggleLike, authToken } = usePlayerStore();
-  // In a real app you'd maintain a likedSongs: Song[] array in the store.
-  // For now, show IDs with a play action; enhance once getSongById is available.
+  const { likedPlaylistIds, toggleLike } = usePlayerStore();
+  const { getToken } = useAuth();
   const ids = [...likedPlaylistIds];
+  const [authToken, setAuthToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    getToken().then((token) => {
+      if (token) {
+        setAuthToken(token);
+      }
+    });
+  }, [getToken]);
 
   if (!ids.length) return <p className="section-placeholder">No liked playlists yet. Hit ♥ on any playlist!</p>;
 
