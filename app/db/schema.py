@@ -53,24 +53,68 @@ class SongMetadata(BaseModel):
        lyrics - lyrics [text and timestamped texts] of the song (dict)
        description - description of the song (str)
        object_file - object file key of the song in object storage (str)
+       generated_for_user_id - requesting Clerk user ID for AI-generated songs (str)
+       generation_mood - mood/prompt used for AI song generation (str)
+       generation_model - model identifier used for AI song generation (str)
     -------------------------------------------------------
     """
 
-    duration: int
-    release_date: str
-    explicit: bool
-    bpm: int
-    key: str
-    sampling_rate: int
+    duration: int = 0
+    release_date: str = ""
+    explicit: bool = False
+    bpm: int = 0
+    key: str = ""
+    sampling_rate: int = 0
     album: Optional[str] = None
     genres: Optional[list[str]] = []
     cover_art: Optional[str] = None
     lyrics: Optional[dict] = None
     description: Optional[str] = None
     object_file: Optional[str] = None
+    generated_for_user_id: Optional[str] = None
+    generation_mood: Optional[str] = None
+    generation_model: Optional[str] = None
 
     class Config:
         arbitrary_types_allowed = True
+
+
+def normalize_lyrics(raw: Optional[dict]) -> Optional[dict]:
+    """
+    -------------------------------------------------------
+    Normalizes lyrics payloads into canonical {text, chunks} shape.
+    -------------------------------------------------------
+    Parameters:
+       raw - Raw lyrics dict containing 'chunks' or legacy 'timestamped' items
+    Returns:
+       normalized - Canonical lyrics dict or None when raw is None/empty
+    -------------------------------------------------------
+    """
+    if not raw:
+        return None
+
+    raw_items = raw.get("chunks") or raw.get("timestamped") or []
+    chunks = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        start_val = item.get("start") if item.get("start") is not None else item.get("time")
+        start = float(start_val or 0.0)
+        time_val = item.get("time") if item.get("time") is not None else start
+        end_val = item.get("end") if item.get("end") is not None else start
+        chunks.append(
+            {
+                "time": float(time_val),
+                "start": start,
+                "end": float(end_val),
+                "text": str(item.get("text") or ""),
+            }
+        )
+
+    return {
+        "text": str(raw.get("text") or ""),
+        "chunks": chunks,
+    }
 
 
 class Person(SQLModel):

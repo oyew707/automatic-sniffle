@@ -10,7 +10,7 @@ Email:   eo2233@nyu.edu
 # Imports
 import os
 from typing import Any, Mapping, Optional
-from uuid import UUID
+from uuid import UUID, uuid5
 from psycopg2.extras import register_uuid, RealDictCursor
 from app.utils.logger import get_logger
 from ..conn import get_postgres_conn, get_postgres_engine
@@ -21,6 +21,7 @@ from sqlmodel import SQLModel
 logger = get_logger(__name__, "info")
 register_uuid()
 POST_DB = os.getenv("POSTGRES_DB") or "automatic_sniffle"
+SNIFFLE_USER_NAMESPACE = UUID("7f3b5c1a-4b2e-4f88-9c6a-8d7e9f012345")
 
 
 def get_db_name() -> str:
@@ -57,6 +58,29 @@ def normalize_uuid(value: Any) -> UUID:
     -------------------------------------------------------
     """
     return value if isinstance(value, UUID) else UUID(str(value))
+
+
+def normalize_user_id(raw_id: UUID | str) -> UUID:
+    """
+    -------------------------------------------------------
+    Normalizes a user identifier (UUID or Clerk user_... string)
+    into a deterministic UUID.
+    -------------------------------------------------------
+    Parameters:
+        raw_id - UUID or external user ID string (UUID | str)
+    Returns:
+        user_uuid - Normalized or deterministic UUIDv5 (UUID)
+    -------------------------------------------------------
+    """
+    if raw_id is None:
+        raise ValueError("User ID cannot be None")
+    try:
+        return normalize_uuid(raw_id)
+    except (ValueError, TypeError, AttributeError):
+        text = str(raw_id).strip()
+        if not text:
+            raise ValueError("User ID cannot be empty")
+        return uuid5(SNIFFLE_USER_NAMESPACE, text)
 
 
 def normalize_text(value: Any) -> str:

@@ -1,19 +1,24 @@
 """Repository package re-exporting database and storage helpers."""
 
 from .artist_repo import (
+    AI_ARTIST_NAME,
+    AI_ARTIST_USERNAME,
     get_all_artists_index,
     get_artist,
+    get_or_create_ai_artist,
     get_songs_by_artist,
     insert_artist,
 )
 from .base_db import (
     AccessDeniedError,
     POST_DB,
+    SNIFFLE_USER_NAMESPACE,
     ensure_table_exists,
     fetch_all,
     fetch_one,
     get_db_name,
     normalize_text,
+    normalize_user_id,
     normalize_uuid,
     normalize_uuid_list,
     run,
@@ -33,10 +38,16 @@ from .playlist_repo import (
     reorder_song_in_playlist,
 )
 from .song_repo import (
+    delete_song,
     get_all_embeddings,
     get_all_songs_index,
+    get_all_songs_with_health,
+    get_generated_songs_for_user,
     get_song,
+    get_song_embedding,
     insert_song,
+    update_song,
+    upsert_song_embedding,
 )
 from .storage import S3_BUCKET_NAME, get_song_audio_file
 from .user_repo import (
@@ -49,12 +60,16 @@ from .user_repo import (
 )
 
 __all__ = [
+    "AI_ARTIST_NAME",
+    "AI_ARTIST_USERNAME",
     "AccessDeniedError",
     "POST_DB",
     "S3_BUCKET_NAME",
+    "SNIFFLE_USER_NAMESPACE",
     "add_song_to_playlist",
     "create_playlist",
     "delete_playlist",
+    "delete_song",
     "ensure_table_exists",
     "fetch_all",
     "fetch_one",
@@ -62,12 +77,16 @@ __all__ = [
     "get_all_embeddings",
     "get_all_playlists_index",
     "get_all_songs_index",
+    "get_all_songs_with_health",
     "get_artist",
     "get_db_name",
+    "get_generated_songs_for_user",
+    "get_or_create_ai_artist",
     "get_playlist",
     "get_playlist_db",
     "get_song",
     "get_song_audio_file",
+    "get_song_embedding",
     "get_songs_by_artist",
     "get_songs_in_playlist",
     "get_user",
@@ -78,6 +97,7 @@ __all__ = [
     "insert_artist",
     "insert_song",
     "normalize_text",
+    "normalize_user_id",
     "normalize_uuid",
     "normalize_uuid_list",
     "playlist_rebalance",
@@ -86,5 +106,7 @@ __all__ = [
     "run",
     "toggle_user_like",
     "track_user_listen",
+    "update_song",
     "upsert_one",
+    "upsert_song_embedding",
 ]

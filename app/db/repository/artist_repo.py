@@ -25,6 +25,8 @@ from app.utils.logger import get_logger
 # Constants
 logger = get_logger(__name__, "info")
 register_uuid()
+AI_ARTIST_USERNAME = "sniffle-ai"
+AI_ARTIST_NAME = "Sniffle AI"
 
 
 @lru_cache(maxsize=512)
@@ -143,3 +145,27 @@ def get_all_artists_index() -> list[dict[str, Any]]:
     """
     rows = fetch_all("SELECT person_id, username, name FROM artists")
     return rows if rows else []
+
+
+def get_or_create_ai_artist() -> Artist:
+    """
+    -------------------------------------------------------
+    Fetches or creates the reserved Sniffle AI system artist.
+    -------------------------------------------------------
+    Returns:
+       artist - The dedicated Sniffle AI Artist record (Artist)
+    -------------------------------------------------------
+    """
+    existing = get_artist(username=AI_ARTIST_USERNAME)
+    if existing:
+        return existing
+
+    ai_artist = Artist(
+        username=AI_ARTIST_USERNAME,
+        name=AI_ARTIST_NAME,
+        is_band=False,
+    )
+    created = insert_artist(ai_artist)
+    if created is None:
+        raise RuntimeError("Failed to create Sniffle AI artist")
+    return created
