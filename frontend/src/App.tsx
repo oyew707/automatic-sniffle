@@ -52,7 +52,7 @@ function ActiveView() {
   } else if (activePage.kind === 'playlist') {
     return <PlaylistPage playlistId={activePage.id} />;
   }
-  const views = { home: <HomePage />, explore: <ExplorePage />, library: <LibraryPage /> };
+  const views = { home: <HomePage />, explore: <ExplorePage />, library: <LibraryPage />, admin: null };
   return (
     <AnimatePresence mode="wait">
       <motion.div

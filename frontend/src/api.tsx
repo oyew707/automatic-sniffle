@@ -12,9 +12,33 @@ import type {
     Artist, Song, Playlist, SongMetadata, SongIndexEntry,
     ArtistIndexEntry, PlaylistIndexEntry, RecommendationResponse,
     CreatePlaylistPayload, UpdatePlaylistPayload, AddSongsToPlaylistPayload,
-    MoveSongInPlaylistPayload, LyricLine
+    MoveSongInPlaylistPayload, LyricLine,
+    GenerateSongPayload, GenerateSongResponse, GeneratedFeedResponse,
+    AdminMeResponse, AdminSongRecord, AdminUploadResult, AdminBatchUploadResult,
+    AdminUpdateSongPayload, AdminDeleteResult, AdminRequeueResult, AdminScanMissingResult,
 } from './types';
-import { BASE_URL } from './env';
+import { BASE_URL, USE_MOCK_DATA } from './env';
+import {
+    MOCK_AUDIO_DATA_URL,
+    mockDeleteAdminSong,
+    mockGenerateSong,
+    mockGetAdminMe,
+    mockGetAdminSongs,
+    mockGetArtist,
+    mockGetArtistIndex,
+    mockGetArtistSongs,
+    mockGetGeneratedFeed,
+    mockGetPlaylist,
+    mockGetPlaylistIndex,
+    mockGetPlaylistSongs,
+    mockGetSongIndex,
+    mockGetSongMetadata,
+    mockRequeueAdminSong,
+    mockScanMissingEnrichments,
+    mockUpdateAdminSong,
+    mockUploadAdminSong,
+    mockUploadAdminSongsBatch,
+} from './mockData';
 
 /**
  * -------------------------------------------------------
@@ -73,12 +97,33 @@ async function mutateJSON<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', 
 
 /**
  * -------------------------------------------------------
+ * Make multipart FormData POST request (browser sets boundary)
+ * -------------------------------------------------------
+ */
+async function mutateFormData<T>(path: string, formData: FormData, authtoken?: string): Promise<T> {
+    if (!authtoken) {
+        throw new Error(`Authentication token is required for POST request to ${path}`);
+    }
+    const response = await fetch(`${BASE_URL}${path}`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${authtoken}` },
+        body: formData,
+    });
+    if (!response.ok) {
+        throw new Error(`Request to ${path} failed: ${response.status} ${response.statusText}`);
+    }
+    return response.json() as Promise<T>;
+}
+
+/**
+ * -------------------------------------------------------
  * Get the index of all songs
  * -------------------------------------------------------
  * @returns A promise resolving to the list of song index entries
  * -------------------------------------------------------
  */
 export function getSongIndex(): Promise<SongIndexEntry[]> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetSongIndex());
     return getJSON<SongIndexEntry[]>('/api/songs');
 }
 
@@ -91,6 +136,7 @@ export function getSongIndex(): Promise<SongIndexEntry[]> {
  * -------------------------------------------------------
  */
 export function getSongMetadata(songId: string): Promise<SongMetadata> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetSongMetadata(songId));
     return getJSON<SongMetadata>(`/api/song/${songId}/metadata`);
 }
 
@@ -99,11 +145,17 @@ export function getSongMetadata(songId: string): Promise<SongMetadata> {
  * Gets the streaming URL for a specific song
  * -------------------------------------------------------
  * @param songId - The ID of the song
+ * @param authToken - Optional Clerk bearer token appended as ?token= for audio elements
  * @returns The streaming URL
  * -------------------------------------------------------
  */
-export function streamUrl(songId: string): string {
-    return `${BASE_URL}/api/stream/${songId}`;
+export function streamUrl(songId: string, authToken?: string | null): string {
+    if (USE_MOCK_DATA) return MOCK_AUDIO_DATA_URL;
+    const base = `${BASE_URL}/api/stream/${songId}`;
+    if (authToken) {
+        return `${base}?token=${encodeURIComponent(authToken)}`;
+    }
+    return base;
 }
 
 /**
@@ -131,6 +183,7 @@ export function getRecommendations(songIds: string[], numRecommendations: number
  * -------------------------------------------------------
  */
 export function getPlaylistSongs(playlistId: string, authtoken?: string): Promise<Song[]> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetPlaylistSongs(playlistId));
     return getJSON<Song[]>(`/api/playlist/${playlistId}`, authtoken);
 }
 
@@ -143,6 +196,7 @@ export function getPlaylistSongs(playlistId: string, authtoken?: string): Promis
  * -------------------------------------------------------
  */
 export function getPlaylistIndex(authtoken?: string): Promise<PlaylistIndexEntry[]> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetPlaylistIndex());
     return getJSON<PlaylistIndexEntry[]>('/api/playlists', authtoken);
 }
 
@@ -156,6 +210,7 @@ export function getPlaylistIndex(authtoken?: string): Promise<PlaylistIndexEntry
  * -------------------------------------------------------
  */
 export async function getPlaylist(playlistId: string, authtoken?: string): Promise<Playlist> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetPlaylist(playlistId));
     return getJSON<Playlist>(`/api/playlist/${playlistId}/metadata`, authtoken);
 }
 
@@ -253,6 +308,7 @@ export function moveSongInPlaylist(playlistId: string, payload: MoveSongInPlayli
  * -------------------------------------------------------
  */
 export function getArtistIndex(): Promise<ArtistIndexEntry[]> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetArtistIndex());
     return getJSON<ArtistIndexEntry[]>('/api/artists');
 }
 
@@ -265,6 +321,7 @@ export function getArtistIndex(): Promise<ArtistIndexEntry[]> {
  * -------------------------------------------------------
  */
 export function getArtist(artistId: string): Promise<Artist> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetArtist(artistId));
     return getJSON<Artist>(`/api/artist/${artistId}/metadata`);
 }
 
@@ -277,6 +334,7 @@ export function getArtist(artistId: string): Promise<Artist> {
  * -------------------------------------------------------
  */
 export function getArtistSongs(artistId: string): Promise<Song[]> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetArtistSongs(artistId));
     return getJSON<Song[]>(`/api/artist/${artistId}`);
 }
 
@@ -292,5 +350,68 @@ export async function getLyrics(songId: string): Promise<LyricLine[]> {
     const meta = await getSongMetadata(songId);
     return meta?.lyrics?.chunks || [];
 
+}
+
+// ── Phase 1 AI Generation APIs ──────────────────────────────────
+
+export function generateSong(payload: GenerateSongPayload, authtoken: string): Promise<GenerateSongResponse> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGenerateSong(payload));
+    return mutateJSON<GenerateSongResponse>('/api/songs/generate', 'POST', authtoken, payload);
+}
+
+export function getGeneratedFeed(authtoken: string): Promise<GeneratedFeedResponse> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetGeneratedFeed());
+    return getJSON<GeneratedFeedResponse>('/api/songs/generated', authtoken);
+}
+
+// ── Phase 1 Admin Catalog APIs ──────────────────────────────────
+
+export function getAdminMe(authtoken: string): Promise<AdminMeResponse> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetAdminMe());
+    return getJSON<AdminMeResponse>('/api/admin/me', authtoken);
+}
+
+export function getAdminSongs(authtoken: string): Promise<AdminSongRecord[]> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetAdminSongs());
+    return getJSON<AdminSongRecord[]>('/api/admin/songs', authtoken);
+}
+
+export function uploadAdminSong(formData: FormData, authtoken: string): Promise<AdminUploadResult> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockUploadAdminSong(formData));
+    return mutateFormData<AdminUploadResult>('/api/admin/songs', formData, authtoken);
+}
+
+export function uploadAdminSongsBatch(formData: FormData, authtoken: string): Promise<AdminBatchUploadResult> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockUploadAdminSongsBatch(formData));
+    return mutateFormData<AdminBatchUploadResult>('/api/admin/songs/batch', formData, authtoken);
+}
+
+export function updateAdminSong(
+    songId: string,
+    payload: AdminUpdateSongPayload,
+    authtoken: string,
+): Promise<Song> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockUpdateAdminSong(songId, payload));
+    return mutateJSON<Song>(`/api/admin/songs/${songId}`, 'PATCH', authtoken, payload);
+}
+
+export function deleteAdminSong(songId: string, authtoken: string): Promise<AdminDeleteResult> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockDeleteAdminSong(songId));
+    return mutateJSON<AdminDeleteResult>(`/api/admin/songs/${songId}`, 'DELETE', authtoken);
+}
+
+export function requeueAdminSong(
+    songId: string,
+    tasks: string[] | null,
+    authtoken: string,
+): Promise<AdminRequeueResult> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockRequeueAdminSong(songId, tasks));
+    const body = tasks && tasks.length > 0 ? { tasks } : undefined;
+    return mutateJSON<AdminRequeueResult>(`/api/admin/songs/${songId}/requeue`, 'POST', authtoken, body);
+}
+
+export function scanMissingEnrichments(authtoken: string): Promise<AdminScanMissingResult> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockScanMissingEnrichments());
+    return mutateJSON<AdminScanMissingResult>('/api/admin/songs/scan-missing', 'POST', authtoken);
 }
 

@@ -12,6 +12,11 @@ export interface SongIndexEntry {
   title: string;
   artist_ids?: string[];
   artist_names?: string[] | null;
+  cover_art?: string | null;
+  duration?: number;
+  genres?: string[];
+  ai_generated?: boolean;
+  generated_for_user_id?: string | null;
 }
 
 export interface SongMetadata {
@@ -23,6 +28,12 @@ export interface SongMetadata {
   lyrics?: { chunks: LyricLine[], text: string } | null;
   description: string;
   cover_art: string | null;
+  bpm?: number;
+  key?: string;
+  sampling_rate?: number;
+  generated_for_user_id?: string | null;
+  generation_mood?: string | null;
+  generation_model?: string | null;
 }
 
 export interface Song extends SongIndexEntry {
@@ -84,4 +95,144 @@ export interface MoveSongInPlaylistPayload {
 export interface LyricLine {
   time: number; 
   text: string 
+}
+
+
+// ── Phase 2: AI generation ──────────────────────────────────────
+
+export type GeneratedJobStatus = 'pending' | 'processing' | 'completed' | 'failed';
+
+export interface GeneratedJob {
+  job_id: string;
+  status: GeneratedJobStatus;
+  mood: string;
+  duration_seconds?: number | null;
+  error?: string | null;
+  created_at?: string | null;
+}
+
+export interface GeneratedFeedResponse {
+  songs: Song[];
+  jobs: GeneratedJob[];
+}
+
+export interface GenerateSongPayload {
+  mood: string;
+  duration_seconds?: number | null;
+}
+
+export interface GenerateSongResponse {
+  job_id: string;
+  status: string;
+  mood: string;
+  duration_seconds?: number | null;
+  created_at?: string | null;
+}
+
+// ── Phase 2: Admin catalog ──────────────────────────────────────
+
+/** Enrichment task names produced by the backend queue (app/queue/sniffle_tasks.py). */
+export type EnrichmentTask = 'get_embedding' | 'get_genre' | 'get_lyrics' | 'get_audio_features';
+
+/** One row of GET /api/admin/songs. */
+export interface AdminSongRecord {
+  song_id: string;
+  title: string;
+  artist_ids: string[];
+  artist_names: string[];
+  cover_art?: string | null;
+  duration?: number;
+  genres?: string[];
+  ai_generated: boolean;
+  meta: SongMetadata;
+  has_embedding: boolean;
+  has_genres: boolean;
+  has_lyrics: boolean;
+  has_audio_features: boolean;
+  /** Not sent by the backend today; derive with `missingTasksFor()` when absent. */
+  missing_tasks?: string[];
+  pending_tasks: string[];
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface AdminUploadResult {
+  song: Song;
+  enqueued_tasks: string[];
+}
+
+export interface AdminBatchUploadResult {
+  succeeded: Array<{ filename: string; song: Song; enqueued_tasks: string[] }>;
+  failed: Array<{ filename: string; error: string }>;
+}
+
+export interface AdminScanMissingResult {
+  songs_scanned: number;
+  jobs_enqueued: number;
+  by_task: Record<string, number>;
+}
+
+export interface AdminUpdateSongPayload {
+  title?: string;
+  /** Artist display names; the backend looks up or creates each artist. */
+  artists?: string[];
+  album?: string | null;
+  release_date?: string;
+  explicit?: boolean;
+  genres?: string[];
+  description?: string | null;
+  cover_art?: string | null;
+}
+
+export interface AdminDeleteResult {
+  deleted: boolean;
+  song_id: string;
+  deleted_s3_keys: string[];
+  s3_warnings?: string[];
+}
+
+export interface AdminRequeueResult {
+  song_id: string;
+  enqueued_tasks: string[];
+}
+
+export interface AdminMeResponse {
+  is_admin: boolean;
+  user_id: string;
+}
+
+export const AI_ARTIST_NAME = 'Sniffle AI';
+
+/**
+ * -------------------------------------------------------
+ * True when a song came from Sniffle's AI generation pipeline
+ * -------------------------------------------------------
+ * @param song - Any song-like object (index entry, full song, admin record)
+ * @returns Whether the song should carry the "AI Generated" indicator
+ * -------------------------------------------------------
+ */
+export function isAiGeneratedSong(
+  song: (Partial<SongIndexEntry> & { meta?: Partial<SongMetadata> | null }) | null | undefined,
+): boolean {
+  return Boolean(
+    song?.ai_generated ||
+    song?.artist_names?.includes(AI_ARTIST_NAME) ||
+    song?.meta?.generated_for_user_id,
+  );
+}
+
+/**
+ * Derive missing enrichment tasks from an AdminSongRecord when the server
+ * omits an explicit `missing_tasks` array.
+ */
+export function missingTasksFor(record: AdminSongRecord): EnrichmentTask[] {
+  if (Array.isArray(record.missing_tasks)) {
+    return record.missing_tasks as EnrichmentTask[];
+  }
+  const missing: EnrichmentTask[] = [];
+  if (!record.has_embedding) missing.push('get_embedding');
+  if (!record.has_genres) missing.push('get_genre');
+  if (!record.has_lyrics) missing.push('get_lyrics');
+  if (!record.has_audio_features) missing.push('get_audio_features');
+  return missing;
 }

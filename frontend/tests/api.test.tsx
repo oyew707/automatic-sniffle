@@ -27,7 +27,18 @@ import {
     removeSongFromPlaylist,
     moveSongInPlaylist,
     getLyrics,
+    generateSong,
+    getGeneratedFeed,
+    getAdminMe,
+    getAdminSongs,
+    uploadAdminSong,
+    uploadAdminSongsBatch,
+    updateAdminSong,
+    deleteAdminSong,
+    requeueAdminSong,
+    scanMissingEnrichments,
 } from '../src/api';
+import { isAiGeneratedSong } from '../src/types';
 
 // Constants
 let mockFetch: jest.MockedFunction<typeof fetch>;
@@ -156,15 +167,18 @@ describe('getSongMetadata', () => {
  */
 describe('streamUrl', () => {
     test('returns the correct streaming URL for a given song ID', () => {
-        // Arrange
         const songId = 'song-1';
-        const expectedUrl = `/api/stream/${songId}`;
+        expect(streamUrl(songId)).toBe(`/api/stream/${songId}`);
+    });
 
-        // Act
-        const result = streamUrl(songId);
+    test('appends encoded token query param when authToken is provided', () => {
+        const songId = 'song-1';
+        expect(streamUrl(songId, 'tok+1/2=3')).toBe(`/api/stream/${songId}?token=tok%2B1%2F2%3D3`);
+    });
 
-        // Assert
-        expect(result).toBe(expectedUrl);
+    test('omits token query param when authToken is null or empty', () => {
+        expect(streamUrl('song-1', null)).toBe('/api/stream/song-1');
+        expect(streamUrl('song-1', '')).toBe('/api/stream/song-1');
     });
 });
 
@@ -733,4 +747,156 @@ describe('getLyrics', () => {
         // Assert
         await expect(promise).rejects.toThrow(`Request to /api/song/${songId}/metadata failed: 404 Not Found`);
     });
-})
+});
+
+describe('isAiGeneratedSong', () => {
+    test('detects AI songs via ai_generated flag, Sniffle AI artist name, or generated_for_user_id', () => {
+        expect(isAiGeneratedSong({ ai_generated: true })).toBe(true);
+        expect(isAiGeneratedSong({ artist_names: ['Sniffle AI'] })).toBe(true);
+        expect(isAiGeneratedSong({ meta: { generated_for_user_id: 'user_123' } })).toBe(true);
+        expect(isAiGeneratedSong({ title: 'Normal Track', artist_names: ['Daft Punk'] })).toBe(false);
+        expect(isAiGeneratedSong(null)).toBe(false);
+    });
+});
+
+describe('Phase 1 AI Generation & Admin APIs', () => {
+    test('generateSong posts mood and optional duration_seconds', async () => {
+        const mockData = { job_id: 'job-1', status: 'pending', mood: 'rainy lo-fi', duration_seconds: 45 };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 202, 'Accepted'));
+
+        const res = await generateSong({ mood: 'rainy lo-fi', duration_seconds: 45 }, MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/songs/generate'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+            body: JSON.stringify({ mood: 'rainy lo-fi', duration_seconds: 45 }),
+        });
+    });
+
+    test('getGeneratedFeed fetches GET /api/songs/generated with bearer token', async () => {
+        const mockData = { songs: [], jobs: [] };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        const res = await getGeneratedFeed(MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/songs/generated'), {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+        });
+    });
+
+    test('getAdminMe fetches GET /api/admin/me', async () => {
+        const mockData = { is_admin: true, user_id: 'u-1' };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        const res = await getAdminMe(MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/me'), {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+        });
+    });
+
+    test('getAdminSongs fetches GET /api/admin/songs', async () => {
+        const mockData = [{ song_id: 's-1', title: 'Track 1' }];
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        const res = await getAdminSongs(MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/songs'), {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+        });
+    });
+
+    test('uploadAdminSong posts FormData without manual Content-Type header', async () => {
+        const mockData = { song: { song_id: 's-new', title: 'Uploaded' }, enqueued_tasks: ['get_embedding'] };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 201, 'Created'));
+        const formData = new FormData();
+        formData.append('title', 'Uploaded');
+
+        const res = await uploadAdminSong(formData, MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/songs'), {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+            body: formData,
+        });
+    });
+
+    test('uploadAdminSongsBatch posts FormData to /api/admin/songs/batch', async () => {
+        const mockData = { succeeded: [], failed: [] };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+        const formData = new FormData();
+
+        const res = await uploadAdminSongsBatch(formData, MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/songs/batch'), {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+            body: formData,
+        });
+    });
+
+    test('updateAdminSong sends PATCH to /api/admin/songs/:id', async () => {
+        const payload = { title: 'Renamed', genres: ['Lo-Fi'] };
+        const mockData = { song_id: 's-1', title: 'Renamed' };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        const res = await updateAdminSong('s-1', payload, MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/songs/s-1'), {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+            body: JSON.stringify(payload),
+        });
+    });
+
+    test('deleteAdminSong sends DELETE to /api/admin/songs/:id', async () => {
+        const mockData = { deleted: true, song_id: 's-1', deleted_s3_keys: ['songs/s-1.flac'] };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        const res = await deleteAdminSong('s-1', MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/songs/s-1'), {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+        });
+    });
+
+    test('requeueAdminSong sends POST to /api/admin/songs/:id/requeue', async () => {
+        const mockData = { song_id: 's-1', enqueued_tasks: ['get_lyrics'] };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        const res = await requeueAdminSong('s-1', ['get_lyrics'], MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/songs/s-1/requeue'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+            body: JSON.stringify({ tasks: ['get_lyrics'] }),
+        });
+    });
+
+    test('scanMissingEnrichments sends POST to /api/admin/songs/scan-missing', async () => {
+        const mockData = { songs_scanned: 12, jobs_enqueued: 3, by_task: { get_lyrics: 3 } };
+        mockFetch.mockResolvedValueOnce(mockResponse(mockData, true, 200, 'OK'));
+
+        const res = await scanMissingEnrichments(MOCK_AUTH_TOKEN);
+
+        expect(res).toEqual(mockData);
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/songs/scan-missing'), {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${MOCK_AUTH_TOKEN}` },
+            body: undefined,
+        });
+    });
+});

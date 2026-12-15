@@ -14,8 +14,8 @@ import type { Song } from '../types';
 
 
 // Constants
-export type ViewKey = 'home' | 'explore' | 'library';
-export type LibraryTab = 'playlists' | 'liked' | 'liked-playlists';
+export type ViewKey = 'home' | 'explore' | 'library' | 'admin';
+export type LibraryTab = 'playlists' | 'liked' | 'liked-playlists' | 'generated';
 
 export type ActivePage =
   | { kind: 'view'; view: ViewKey }
@@ -150,7 +150,7 @@ export const usePlayerStore = create<PlayerStore>()(
                 }),
 
             // ── UI actions ────────────────────────────────────
-            setActiveView: (v) => set({ activeView: v }),
+            setActiveView: (v) => set({ activeView: v, activePage: { kind: 'view', view: v } }),
             setLibraryTab: (t) => set({ libraryTab: t }),
             setPlayerOpen: (v) => set({ playerOpen: v }),
             setQueueOpen: (v) => set({ queueOpen: v }),
