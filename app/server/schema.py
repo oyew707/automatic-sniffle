@@ -7,9 +7,10 @@ Email:   eo2233@nyu.edu
 -------------------------------------------------------
 """
 # Imports
-from pydantic import BaseModel
-from typing import List
+from typing import Any, List, Optional
 from uuid import UUID
+
+from pydantic import BaseModel, Field, field_validator
 
 # Constants
 
@@ -102,3 +103,70 @@ class UpdatePlaylistRequest(BaseModel):
       name: str | None = None
       description: str | None = None
       is_public: bool | None = None
+
+
+class GenerateSongRequest(BaseModel):
+    """Schema for requesting on-demand AI song generation by mood."""
+
+    mood: str = Field(..., min_length=1, max_length=500)
+    duration_seconds: Optional[int] = Field(default=None, ge=5, le=180)
+
+    @field_validator("mood", mode="before")
+    @classmethod
+    def _strip_mood(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class GenerateSongResponse(BaseModel):
+    """Schema for the 202 Accepted response when AI song generation is queued."""
+
+    job_id: str
+    status: str
+    mood: str
+    duration_seconds: Optional[int] = None
+    created_at: Optional[str] = None
+
+
+class GeneratedJobEntry(BaseModel):
+    """Schema for a user's queued, processing, or failed AI generation job."""
+
+    job_id: str
+    status: str
+    mood: str = ""
+    duration_seconds: Optional[int] = None
+    error: Optional[str] = None
+    created_at: Optional[str] = None
+
+
+class GeneratedFeedResponse(BaseModel):
+    """Schema for a user's AI-generated songs and active/failed generation jobs."""
+
+    songs: list[dict[str, Any]]
+    jobs: list[GeneratedJobEntry]
+
+
+class AdminUpdateSongRequest(BaseModel):
+    """Schema for admin updates to song title, artists, or metadata."""
+
+    title: Optional[str] = None
+    artist_ids: Optional[list[UUID]] = None
+    genres: Optional[list[str]] = None
+    bpm: Optional[int] = None
+    key: Optional[str] = None
+    duration: Optional[int] = None
+    sampling_rate: Optional[int] = None
+    release_date: Optional[str] = None
+    explicit: Optional[bool] = None
+    description: Optional[str] = None
+    cover_art: Optional[str] = None
+    lyrics: Optional[dict[str, Any]] = None
+    album: Optional[str] = None
+
+
+class AdminRequeueRequest(BaseModel):
+    """Schema for admin requests to enqueue specific enrichment or cover tasks."""
+
+    tasks: list[str] = Field(..., min_length=1)
+    mood: Optional[str] = None

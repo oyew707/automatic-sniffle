@@ -18,6 +18,7 @@ from app.db.repository import (
     InvalidRangeError,
     get_all_songs_index,
     get_artist,
+    get_generated_songs_for_user,
     get_object_bytes,
     get_song,
     get_song_audio_stream,
@@ -27,7 +28,16 @@ from app.db.repository import (
 )
 from app.db.repository.user_repo import track_user_listen
 from app.db.schema import LikeType, Song, normalize_lyrics
-from app.queue.sniffle_tasks import enqueue_missing_tasks_for_song
+from app.queue.sniffle_tasks import (
+    enqueue_missing_tasks_for_song,
+    enqueue_song_generation,
+    list_user_generation_jobs,
+)
+from app.server.schema import (
+    GenerateSongRequest,
+    GenerateSongResponse,
+    GeneratedFeedResponse,
+)
 from app.server.security import require_auth
 from app.utils.logger import get_logger
 
@@ -289,3 +299,84 @@ def get_songs_index():
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching songs index",
         )
+
+
+def _format_generated_song(row: dict[str, Any]) -> dict[str, Any]:
+    """Copy a generated song row and rewrite any s3:// cover art URI."""
+    meta = _meta_to_dict(row.get("meta"))
+    if "cover_art" in meta:
+        meta["cover_art"] = _rewrite_cover_art(row.get("song_id"), meta.get("cover_art"))
+    return {**row, "meta": meta}
+
+
+@router.post(
+    "/api/songs/generate",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=GenerateSongResponse,
+)
+def generate_song(
+    body: GenerateSongRequest,
+    user_id: str = Depends(require_auth),
+):
+    """Enqueue an on-demand AI song generation job for the signed-in user."""
+    try:
+        result = enqueue_song_generation(
+            user_id=user_id,
+            mood=body.mood,
+            duration_seconds=body.duration_seconds,
+        )
+    except Exception as exc:
+        logger.error(f"Failed to enqueue song generation for user {user_id}: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Song generation queue is unavailable",
+        )
+
+    if result is None or getattr(result, "job", None) is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Song generation queue is unavailable",
+        )
+
+    job = result.job
+    raw_status = getattr(job, "status", "pending")
+    status_val = raw_status.value if hasattr(raw_status, "value") else raw_status
+    raw_created_at = getattr(job, "created_at", None)
+    created_at = (
+        raw_created_at.isoformat()
+        if hasattr(raw_created_at, "isoformat")
+        else (str(raw_created_at) if raw_created_at is not None else None)
+    )
+    return GenerateSongResponse(
+        job_id=str(job.job_id),
+        status=str(status_val),
+        mood=body.mood,
+        duration_seconds=body.duration_seconds,
+        created_at=created_at,
+    )
+
+
+@router.get(
+    "/api/songs/generated",
+    status_code=status.HTTP_200_OK,
+    response_model=GeneratedFeedResponse,
+)
+def get_generated_songs(user_id: str = Depends(require_auth)):
+    """Return the signed-in user's generated songs and active/failed generation jobs."""
+    try:
+        rows = get_generated_songs_for_user(user_id)
+    except Exception as exc:
+        logger.error(f"Error fetching generated songs for user {user_id}: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error occurred while fetching generated songs",
+        )
+
+    songs = [_format_generated_song(row) for row in rows]
+    try:
+        jobs = list_user_generation_jobs(user_id) or []
+    except Exception as exc:
+        logger.warning(f"Unable to load generation jobs for user {user_id}: {exc}")
+        jobs = []
+
+    return GeneratedFeedResponse(songs=songs, jobs=jobs)
