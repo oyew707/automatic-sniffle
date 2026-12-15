@@ -39,6 +39,7 @@ TASK_PRIORITIES: dict[str, int] = {
 
 _USER_JOB_STATUSES = ("pending", "processing", "failed")
 _ACTIVE_JOB_STATUSES = ("pending", "processing")
+MAX_LIST_JOB_PAGES = 10
 
 
 def _meta_to_dict(song_meta: Any) -> dict[str, Any]:
@@ -54,7 +55,11 @@ def _meta_to_dict(song_meta: Any) -> dict[str, Any]:
 
 def _has_valid_embedding(embedding_vector: Optional[list[float]]) -> bool:
     """Return True if an embedding vector is present, non-empty, and non-zero."""
-    return bool(embedding_vector) and any(v != 0 for v in embedding_vector)
+    return (
+        embedding_vector is not None
+        and len(embedding_vector) > 0
+        and any(v != 0 for v in embedding_vector)
+    )
 
 
 def _has_valid_genres(genres: Any) -> bool:
@@ -242,6 +247,34 @@ def enqueue_cover_art_generation(
     )
 
 
+def _list_jobs_paginated(
+    client: Any,
+    *,
+    status: str,
+    page_size: int,
+    task_type: Optional[str] = None,
+    max_pages: int = MAX_LIST_JOB_PAGES,
+) -> list[Any]:
+    """Fetch jobs across pages with ``offset`` up to a bounded ``max_pages`` cap."""
+    collected: list[Any] = []
+    offset = 0
+    for _ in range(max_pages):
+        kwargs: dict[str, Any] = {
+            "app_name": APP_NAME,
+            "status": status,
+            "limit": page_size,
+            "offset": offset,
+        }
+        if task_type is not None:
+            kwargs["task_type"] = task_type
+        page = client.list_jobs(**kwargs) or []
+        collected.extend(page)
+        if len(page) < page_size:
+            break
+        offset += page_size
+    return collected
+
+
 def list_user_generation_jobs(user_id: str, *, queue: Any = None) -> list[dict]:
     """List pending, processing, and failed ``generate_song`` jobs for ``user_id``."""
     client = _resolve_queue(queue)
@@ -250,11 +283,11 @@ def list_user_generation_jobs(user_id: str, *, queue: Any = None) -> list[dict]:
 
     results: list[dict] = []
     for status in _USER_JOB_STATUSES:
-        jobs = client.list_jobs(
-            app_name=APP_NAME,
-            task_type=TASK_GENERATE_SONG,
+        jobs = _list_jobs_paginated(
+            client,
             status=status,
-            limit=50,
+            page_size=50,
+            task_type=TASK_GENERATE_SONG,
         )
         for job in jobs:
             payload = job.payload or {}
@@ -286,7 +319,7 @@ def list_active_tasks_by_song(*, queue: Any = None) -> dict[str, list[str]]:
 
     grouped: dict[str, list[str]] = {}
     for status in _ACTIVE_JOB_STATUSES:
-        jobs = client.list_jobs(app_name=APP_NAME, status=status, limit=200)
+        jobs = _list_jobs_paginated(client, status=status, page_size=200)
         for job in jobs:
             payload = job.payload or {}
             song_id = payload.get("song_id")

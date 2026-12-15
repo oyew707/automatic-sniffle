@@ -168,5 +168,5 @@ class AdminUpdateSongRequest(BaseModel):
 class AdminRequeueRequest(BaseModel):
     """Schema for admin requests to enqueue specific enrichment or cover tasks."""
 
-    tasks: list[str] = Field(..., min_length=1)
+    tasks: Optional[list[str]] = None
     mood: Optional[str] = None

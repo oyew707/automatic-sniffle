@@ -41,6 +41,25 @@ logger = get_logger(__name__, "info")
 DEFAULT_GENERATION_DURATION = 45
 DEFAULT_GENERATION_MODEL = "stable-audio-open"
 _CHROMA_TO_KEY = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+_NATIVE_ML_AUDIO_EXTENSIONS = (".wav", ".mp3", ".flac")
+
+
+def _ensure_ml_compatible_audio(audio_path: str) -> str:
+    """Transcode non-WAV/MP3/FLAC uploads (e.g. .m4a) to a sibling .wav for ML helpers."""
+    src = Path(audio_path)
+    if src.suffix.lower() in _NATIVE_ML_AUDIO_EXTENSIONS:
+        return str(src)
+
+    import librosa
+    import soundfile as sf
+
+    samples, sample_rate = librosa.load(str(src), sr=None, mono=False)
+    ndim = getattr(samples, "ndim", None)
+    if isinstance(ndim, int) and ndim > 1:
+        samples = samples.T
+    wav_path = src.with_suffix(".wav")
+    sf.write(str(wav_path), samples, int(sample_rate))
+    return str(wav_path)
 
 
 def _meta_get(meta: Any, field: str, default: Any = None) -> Any:
@@ -87,7 +106,7 @@ def _download_song_to_tempfile(song: Song) -> Iterator[str]:
     with tempfile.TemporaryDirectory() as tmp_dir:
         local_path = os.path.join(tmp_dir, f"audio{ext}")
         Path(local_path).write_bytes(audio_bytes)
-        yield local_path
+        yield _ensure_ml_compatible_audio(local_path)
 
 
 def _compute_embedding(audio_path: str) -> list[float]:
@@ -302,8 +321,8 @@ def handle_generate_song(job: Any) -> dict[str, Any]:
         else DEFAULT_GENERATION_DURATION
     )
     model_name = (
-        os.getenv("AUDIO_CPP_MODEL_NAME") or DEFAULT_GENERATION_MODEL
-    ).strip()
+        (os.getenv("AUDIO_CPP_MODEL_NAME") or "").strip() or DEFAULT_GENERATION_MODEL
+    )
     song_id = uuid4()
     title = _title_from_mood(mood)
     seed = (
@@ -378,8 +397,18 @@ def handle_generate_song(job: Any) -> dict[str, Any]:
             logger.warning(f"Failed cleaning up S3 object {object_key}: {cleanup_exc}")
         raise
 
-    enqueue_specific_tasks(saved_song.song_id, [TASK_GET_EMBEDDING, TASK_GET_GENRE])
-    enqueue_cover_art_generation(saved_song.song_id, title=title, mood=mood)
+    try:
+        enqueue_specific_tasks(saved_song.song_id, [TASK_GET_EMBEDDING, TASK_GET_GENRE])
+    except Exception as exc:
+        logger.warning(
+            f"Post-commit enrichment enqueue failed for generated song {saved_song.song_id}: {exc}"
+        )
+    try:
+        enqueue_cover_art_generation(saved_song.song_id, title=title, mood=mood)
+    except Exception as exc:
+        logger.warning(
+            f"Post-commit cover art enqueue failed for generated song {saved_song.song_id}: {exc}"
+        )
 
     return {
         "song_id": str(saved_song.song_id),

@@ -59,8 +59,8 @@ class TestPiRuntimeAndCleanup(unittest.TestCase):
 
         self.assertTrue(callable(base_db.get_db_name))
         self.assertNotEqual(base_db.POST_DB, "music_catalog")
-        self.assertEqual(base_db.get_db_name(), base_db.POST_DB)
-        if "POSTGRES_DB" not in os.environ:
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(base_db.get_db_name(), base_db.POST_DB)
             self.assertEqual(base_db.get_db_name(), "automatic_sniffle")
 
     def test_recommendations_runs_with_pure_numpy_without_importing_torch(self):
@@ -288,6 +288,76 @@ class TestPiRuntimeAndCleanup(unittest.TestCase):
         env_text = env_example_path.read_text()
         self.assertIn("POSTGRES_DB=automatic_sniffle", env_text)
         self.assertIn("QUEUE_DB_NAME=queue", env_text)
+        self.assertIn("RELDB_USER", env_text)
+        self.assertIn("RELDB_PASS", env_text)
+        self.assertIn("numpy>=2.0.0,<2.5.0", worker_req_text)
+
+    def test_conn_base_db_and_storage_resolve_env_dynamically_while_preserving_patches(self):
+        from app.db import conn
+        from app.db.repository import base_db, storage
+
+        # 1. conn falls back to POSTGRES_USERNAME / POSTGRES_PASSWORD and reads dynamic host/port
+        env_fallback = {
+            "POSTGRES_USERNAME": "pg_user",
+            "POSTGRES_PASSWORD": "pg_secret",
+            "RELDB_HOST": "10.0.0.42",
+            "RELDB_PORT": "5439",
+            "POSTGRES_DB": "dynamic_db",
+            "OBJSTORE_HOST": "10.0.0.43",
+            "OBJSTORE_PORT": "3905",
+            "AWS_ACCESS_KEY_ID": "ak",
+            "AWS_SECRET_ACCESS_KEY": "sk",
+            "AWS_DEFAULT_REGION": "garage",
+            "S3_BUCKET_NAME": "dynamic-bucket",
+        }
+        with patch.dict(os.environ, env_fallback, clear=True), patch.object(
+            conn.psycopg2, "connect"
+        ) as mock_connect, patch.object(conn, "create_engine") as mock_engine, patch.object(
+            conn.boto3, "client"
+        ) as mock_boto:
+            conn.get_postgres_conn()
+            conn.get_postgres_engine()
+            conn.get_s3_client()
+
+            self.assertEqual(base_db.get_db_name(), "dynamic_db")
+            self.assertEqual(storage.get_bucket_name(), "dynamic-bucket")
+
+        self.assertEqual(mock_connect.call_args.kwargs["host"], "10.0.0.42")
+        self.assertEqual(mock_connect.call_args.kwargs["port"], "5439")
+        self.assertEqual(mock_connect.call_args.kwargs["user"], "pg_user")
+        self.assertEqual(mock_connect.call_args.kwargs["password"], "pg_secret")
+        self.assertEqual(mock_connect.call_args.kwargs["database"], "dynamic_db")
+        self.assertIn("pg_user:pg_secret@10.0.0.42:5439/dynamic_db", mock_engine.call_args.args[0])
+        self.assertEqual(mock_boto.call_args.kwargs["endpoint_url"], "http://10.0.0.43:3905")
+
+        # 2. Monkeypatching module attributes still overrides env (test_db_repo.py compatibility)
+        with patch.dict(os.environ, env_fallback, clear=True), patch.object(
+            conn, "POSTGRES_PORT", "59999"
+        ), patch.object(conn.psycopg2, "connect") as mock_connect_patched, patch.object(
+            base_db, "POST_DB", "patched_db"
+        ), patch.object(
+            storage, "S3_BUCKET_NAME", "patched-bucket"
+        ):
+            conn.get_postgres_conn()
+            self.assertEqual(base_db.get_db_name(), "patched_db")
+            self.assertEqual(storage.get_bucket_name(), "patched-bucket")
+        self.assertEqual(mock_connect_patched.call_args.kwargs["port"], "59999")
+
+        # 3. base_db query helpers pass get_db_name() dynamically rather than stale POST_DB
+        mock_pg_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = {"ok": 1}
+        mock_cursor.fetchall.return_value = [{"ok": 1}]
+        mock_pg_conn.cursor.return_value.__enter__.return_value = mock_cursor
+        with patch.dict(os.environ, {"POSTGRES_DB": "runtime_sniffle"}, clear=True), patch.object(
+            base_db, "get_postgres_conn", return_value=mock_pg_conn
+        ) as mock_get_conn:
+            base_db.run("SELECT 1")
+            base_db.fetch_one("SELECT 1")
+            base_db.fetch_all("SELECT 1")
+            base_db.upsert_one("SELECT 1")
+        for call in mock_get_conn.call_args_list:
+            self.assertEqual(call.args[0], "runtime_sniffle")
 
 
 if __name__ == "__main__":

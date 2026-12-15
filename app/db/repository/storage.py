@@ -24,8 +24,21 @@ from app.utils.logger import get_logger
 logger = get_logger(__name__, "info")
 register_uuid()
 S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME") or "music-catalog"
+_INITIAL_S3_BUCKET_NAME = S3_BUCKET_NAME
 STREAM_CHUNK_SIZE = 65536
 _NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
+
+
+def get_bucket_name() -> str:
+    """Return the active Garage S3 bucket name, honoring dynamic env vars and test patches."""
+    if S3_BUCKET_NAME != _INITIAL_S3_BUCKET_NAME:
+        return S3_BUCKET_NAME
+    return os.getenv("S3_BUCKET_NAME") or S3_BUCKET_NAME
+
+
+def _is_ascii_digits(value: str) -> bool:
+    """Return True when value consists solely of ASCII 0-9 digits."""
+    return bool(value) and value.isascii() and value.isdigit()
 
 _EXTENSION_MIME_TYPES: dict[str, str] = {
     ".flac": "audio/flac",
@@ -114,7 +127,7 @@ def parse_byte_range(range_header: str, file_size: int) -> tuple[int, int]:
         raise InvalidRangeError(f"Empty byte range bounds: {range_header}")
 
     if not start_str:
-        if not end_str.isdigit():
+        if not _is_ascii_digits(end_str):
             raise InvalidRangeError(f"Invalid suffix range: {range_header}")
         suffix_length = int(end_str)
         if suffix_length <= 0:
@@ -122,7 +135,7 @@ def parse_byte_range(range_header: str, file_size: int) -> tuple[int, int]:
         start = max(0, file_size - suffix_length)
         return start, file_size - 1
 
-    if not start_str.isdigit():
+    if not _is_ascii_digits(start_str):
         raise InvalidRangeError(f"Invalid range start: {range_header}")
     start = int(start_str)
     if start >= file_size:
@@ -133,7 +146,7 @@ def parse_byte_range(range_header: str, file_size: int) -> tuple[int, int]:
     if not end_str:
         return start, file_size - 1
 
-    if not end_str.isdigit():
+    if not _is_ascii_digits(end_str):
         raise InvalidRangeError(f"Invalid range end: {range_header}")
     end = int(end_str)
     if end < start:
@@ -183,9 +196,10 @@ def get_song_audio_stream(
         return None
     normalized_id, key = resolved
 
+    bucket_name = get_bucket_name()
     s3_client = get_s3_client()
     try:
-        head = s3_client.head_object(Bucket=S3_BUCKET_NAME, Key=key)
+        head = s3_client.head_object(Bucket=bucket_name, Key=key)
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") in _NOT_FOUND_CODES:
             logger.error(f"Audio file for song {normalized_id} not found in S3 bucket.")
@@ -202,7 +216,7 @@ def get_song_audio_stream(
         end = max(total_size - 1, 0)
         is_partial = False
 
-    get_kwargs: dict[str, Any] = {"Bucket": S3_BUCKET_NAME, "Key": key}
+    get_kwargs: dict[str, Any] = {"Bucket": bucket_name, "Key": key}
     if is_partial:
         get_kwargs["Range"] = f"bytes={start}-{end}"
 
@@ -266,8 +280,15 @@ def get_song_audio_file(
         if resolved is None:
             return None
         _, key = resolved
-        response = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=key)
-        return response["Body"].read() if response else None
+        response = s3_client.get_object(Bucket=get_bucket_name(), Key=key)
+        if not response:
+            return None
+        body = response["Body"]
+        try:
+            return body.read()
+        finally:
+            if hasattr(body, "close"):
+                body.close()
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") in _NOT_FOUND_CODES:
             logger.error(f"Audio file for song {resolved_id} not found in S3 bucket.")
@@ -287,7 +308,7 @@ def upload_object(
     resolved_type = content_type or guess_media_type(clean_key)
     s3_client = get_s3_client()
     s3_client.put_object(
-        Bucket=S3_BUCKET_NAME,
+        Bucket=get_bucket_name(),
         Key=clean_key,
         Body=data,
         ContentType=resolved_type,
@@ -302,7 +323,7 @@ def delete_object(key: str) -> bool:
     clean_key = _strip_s3_prefix(key)
     s3_client = get_s3_client()
     try:
-        s3_client.delete_object(Bucket=S3_BUCKET_NAME, Key=clean_key)
+        s3_client.delete_object(Bucket=get_bucket_name(), Key=clean_key)
         return True
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") in _NOT_FOUND_CODES:
@@ -318,7 +339,7 @@ def get_object_bytes(key: str) -> Optional[tuple[bytes, str]]:
     clean_key = _strip_s3_prefix(key)
     s3_client = get_s3_client()
     try:
-        response = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=clean_key)
+        response = s3_client.get_object(Bucket=get_bucket_name(), Key=clean_key)
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") in _NOT_FOUND_CODES:
             return None

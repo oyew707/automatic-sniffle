@@ -189,6 +189,53 @@ class TestGenerateEndpoints(unittest.TestCase):
         self.assertEqual(len(data["songs"]), 1)
         self.assertEqual(data["jobs"], [])
 
+    def test_get_generated_normalizes_lyrics_and_generate_handles_none_job_status(self):
+        from app.server.router import songs as songs_router
+
+        sid = str(uuid4())
+        fake_songs = [
+            {
+                "song_id": sid,
+                "title": "Vocal Synth",
+                "artist_names": ["Sniffle AI"],
+                "meta": {
+                    "duration": 35,
+                    "cover_art": f"s3://covers/{sid}.png",
+                    "lyrics": {
+                        "text": "echoes",
+                        "timestamped": [{"start": 0.5, "end": 1.5, "text": "echoes"}],
+                    },
+                },
+            }
+        ]
+        with patch.object(
+            songs_router, "get_generated_songs_for_user", return_value=fake_songs
+        ), patch.object(songs_router, "list_user_generation_jobs", return_value=[]):
+            resp = self._client().get("/api/songs/generated")
+
+        self.assertEqual(resp.status_code, 200)
+        song_meta = resp.json()["songs"][0]["meta"]
+        self.assertEqual(song_meta["cover_art"], f"/api/songs/{sid}/cover")
+        self.assertEqual(
+            song_meta["lyrics"],
+            {
+                "text": "echoes",
+                "chunks": [{"time": 0.5, "start": 0.5, "end": 1.5, "text": "echoes"}],
+            },
+        )
+
+        jid = uuid4()
+        fake_res = MagicMock(
+            job=MagicMock(job_id=jid, status=None, created_at=None),
+            created=True,
+        )
+        with patch.object(songs_router, "enqueue_song_generation", return_value=fake_res):
+            gen_resp = self._client().post(
+                "/api/songs/generate", json={"mood": "calm ocean"}
+            )
+        self.assertEqual(gen_resp.status_code, 202)
+        self.assertEqual(gen_resp.json()["status"], "pending")
+
 
 if __name__ == "__main__":
     unittest.main()

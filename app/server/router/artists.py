@@ -18,6 +18,7 @@ from app.db.repository import (
     get_artist,
     get_all_artists_index,
 )
+from app.server.router.songs import serialize_song_for_response
 
 
 # Constants
@@ -64,7 +65,7 @@ def get_artist_songs(artist_id: str, request: Request):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching artist songs",
         )
-    return res
+    return [serialize_song_for_response(song) for song in res]
 
 
 @router.get(
@@ -104,7 +105,7 @@ def get_artist_metadata(artist_id: str):
             detail="Error occurred while fetching artist metadata",
         )
 
-    return res.model_dump()
+    return [serialize_song_for_response(song) for song in res].model_dump()
 
 
 @router.get("/api/artists", status_code=status.HTTP_200_OK, response_class=JSONResponse)

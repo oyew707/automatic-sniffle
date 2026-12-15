@@ -58,6 +58,20 @@ class TestQueueIntegration(unittest.TestCase):
                 "postgresql://homelab:pw@localhost:5432/queue",
             )
 
+        with patch.dict(
+            os.environ,
+            {
+                "POSTGRES_USERNAME": "pg_user",
+                "POSTGRES_PASSWORD": "pg@pass",
+                "RELDB_HOST": "10.0.0.5",
+            },
+            clear=True,
+        ):
+            self.assertEqual(
+                build_queue_dsn(),
+                "postgresql://pg_user:pg%40pass@10.0.0.5:5432/queue",
+            )
+
     def test_get_and_close_queue_client_handles_missing_package_and_singleton(self):
         from app.queue import client as queue_client
 
@@ -384,6 +398,19 @@ class TestQueueIntegration(unittest.TestCase):
             ):
                 self.assertIsNone(queue_client.get_queue_client())
                 self.assertIsNone(queue_client._queue_client)
+        failing_instance.close.assert_called_once()
+
+        # Also survives client.close() raising during open-failure cleanup
+        failing_instance.reset_mock()
+        failing_instance.close.side_effect = RuntimeError("close failed")
+        with patch.dict(sys.modules, {"homelab_queue": fake_module}):
+            with patch.dict(
+                os.environ,
+                {"HOMELAB_QUEUE_DSN": "postgresql://u:p@pi:5432/queue"},
+                clear=True,
+            ):
+                self.assertIsNone(queue_client.get_queue_client())
+                self.assertIsNone(queue_client._queue_client)
 
         with patch("app.queue.sniffle_tasks.get_queue_client", return_value=None):
             self.assertEqual(
@@ -421,6 +448,79 @@ class TestQueueIntegration(unittest.TestCase):
                 "get_audio_features",
             },
         )
+
+    def test_list_jobs_paginates_with_safety_cap_and_handles_numpy_embeddings(self):
+        import numpy as np
+        from app.queue.sniffle_tasks import (
+            MAX_LIST_JOB_PAGES,
+            detect_missing_tasks,
+            list_active_tasks_by_song,
+            list_user_generation_jobs,
+        )
+
+        # Numpy arrays don't crash bool(embedding_vector)
+        full_meta = {
+            "genres": ["Lo-Fi"],
+            "lyrics": {"text": "la"},
+            "bpm": 90,
+            "key": "C",
+            "sampling_rate": 44100,
+        }
+        self.assertEqual(detect_missing_tasks(full_meta, np.array([0.0, 0.2])), [])
+        self.assertEqual(
+            detect_missing_tasks(full_meta, np.zeros(4)),
+            ["get_embedding"],
+        )
+
+        # Pagination across 2 pages for list_user_generation_jobs
+        ts = datetime(2026, 12, 15, 12, 0, 0, tzinfo=timezone.utc)
+        page1_other = [
+            SimpleNamespace(
+                job_id=uuid4(),
+                status="pending",
+                payload={"user_id": "other"},
+                error=None,
+                created_at=ts,
+            )
+            for _ in range(50)
+        ]
+        target_id = uuid4()
+        page2_mine = [
+            SimpleNamespace(
+                job_id=target_id,
+                status="pending",
+                payload={"user_id": "user_target", "mood": "rainy"},
+                error=None,
+                created_at=ts,
+            )
+        ]
+        mock_queue = MagicMock()
+        mock_queue.list_jobs.side_effect = [
+            page1_other,
+            page2_mine,
+            [],
+            [],
+        ]
+        jobs = list_user_generation_jobs("user_target", queue=mock_queue)
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["job_id"], str(target_id))
+        self.assertEqual(mock_queue.list_jobs.call_args_list[0].kwargs["offset"], 0)
+        self.assertEqual(mock_queue.list_jobs.call_args_list[1].kwargs["offset"], 50)
+
+        # Safety page cap stops at MAX_LIST_JOB_PAGES
+        capped_queue = MagicMock()
+        capped_queue.list_jobs.return_value = [
+            SimpleNamespace(task_type="get_genre", payload={"song_id": str(uuid4())})
+            for _ in range(200)
+        ]
+        list_active_tasks_by_song(queue=capped_queue)
+        self.assertEqual(capped_queue.list_jobs.call_count, 2 * MAX_LIST_JOB_PAGES)
+        offsets_pending = [
+            c.kwargs["offset"]
+            for c in capped_queue.list_jobs.call_args_list
+            if c.kwargs["status"] == "pending"
+        ]
+        self.assertEqual(offsets_pending, [200 * i for i in range(MAX_LIST_JOB_PAGES)])
 
 
 if __name__ == "__main__":

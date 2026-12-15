@@ -7,7 +7,6 @@ Email:   eo2233@nyu.edu
 -------------------------------------------------------
 """
 # Imports
-from functools import lru_cache
 from typing import Any, Optional
 from uuid import UUID
 from psycopg2.extras import Json, register_uuid
@@ -19,6 +18,7 @@ from app.db.repository.base_db import (
     normalize_text,
     fetch_one,
     fetch_all,
+    ttl_cache,
     upsert_one,
 )
 from app.db.schema import Song
@@ -28,6 +28,16 @@ from app.utils.logger import get_logger
 # Constants
 logger = get_logger(__name__, "info")
 register_uuid()
+SONG_CACHE_TTL_SECONDS = 30.0
+
+
+def _clear_song_caches() -> None:
+    """Clear get_song cache and dependent artist/playlist song caches."""
+    get_song.cache_clear()
+    from app.db.repository import artist_repo, playlist_repo
+
+    artist_repo.get_songs_by_artist.cache_clear()
+    playlist_repo.get_songs_in_playlist.cache_clear()
 
 
 def _meta_to_dict(meta: Any) -> dict[str, Any]:
@@ -50,7 +60,7 @@ def _has_valid_embedding(audio_embedding: Optional[list[float]]) -> bool:
     )
 
 
-@lru_cache(maxsize=1024)
+@ttl_cache(maxsize=1024, ttl=SONG_CACHE_TTL_SECONDS)
 def get_song(
     song_id: Optional[UUID | str] = None, title: Optional[str] = None
 ) -> Optional[Song]:
@@ -127,7 +137,7 @@ def insert_song(
     logger.info(
         "Clearing cache for get_song to ensure fresh data is fetched next time."
     )
-    get_song.cache_clear()
+    _clear_song_caches()
 
     if _has_valid_embedding(audio_embedding):
         logger.info(f"Storing audio embedding for song : {title}, {song_id}")
@@ -251,7 +261,7 @@ def update_song(
             "metadata": Json(merged_meta),
         },
     )
-    get_song.cache_clear()
+    _clear_song_caches()
     return Song(**row) if row else None
 
 
@@ -302,7 +312,7 @@ def delete_song(song_id: UUID | str) -> Optional[Song]:
     finally:
         conn.close()
 
-    get_song.cache_clear()
+    _clear_song_caches()
     return existing
 
 
@@ -324,7 +334,7 @@ def get_all_songs_index() -> list[dict[str, Any]]:
             songs.artist_ids,
             COALESCE(array_agg(artists.name) FILTER (WHERE artists.name IS NOT NULL), '{}') AS artist_names,
             songs.meta->>'cover_art' AS cover_art,
-            COALESCE((songs.meta->>'duration')::int, 0) AS duration,
+            COALESCE(NULLIF(songs.meta->>'duration', '')::numeric::int, 0) AS duration,
             COALESCE(songs.meta->'genres', '[]'::jsonb) AS genres,
             songs.meta->>'generated_for_user_id' AS generated_for_user_id,
             COALESCE(BOOL_OR(artists.username = 'sniffle-ai'), FALSE) AS ai_generated

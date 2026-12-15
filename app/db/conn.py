@@ -25,6 +25,28 @@ POSTGRES_HOST = os.getenv("RELDB_HOST", "localhost")
 POSTGRES_PORT = os.getenv("RELDB_PORT", "5432")
 OBJSTORE_HOST = os.getenv("OBJSTORE_HOST", "localhost")
 OBJSTORE_PORT = os.getenv("OBJSTORE_PORT", "3900")
+_INITIAL_POSTGRES_HOST = POSTGRES_HOST
+_INITIAL_POSTGRES_PORT = POSTGRES_PORT
+_INITIAL_OBJSTORE_HOST = OBJSTORE_HOST
+_INITIAL_OBJSTORE_PORT = OBJSTORE_PORT
+
+
+def _resolve_setting(
+    current_val: str, initial_val: str, env_var: str, default: str
+) -> str:
+    """Honor monkeypatched module attributes, else resolve dynamically from env."""
+    if current_val != initial_val:
+        return current_val
+    return os.getenv(env_var) or default
+
+
+def _get_postgres_credentials() -> tuple[str, str]:
+    """Read PostgreSQL credentials with fallback from RELDB_* to POSTGRES_*."""
+    username = os.getenv("RELDB_USER") or os.getenv("POSTGRES_USERNAME")
+    password = os.getenv("RELDB_PASS") or os.getenv("POSTGRES_PASSWORD")
+    assert username is not None, "Please set username to RELDB_USER or POSTGRES_USERNAME env variable"
+    assert password is not None, "Please set password to RELDB_PASS or POSTGRES_PASSWORD env variable"
+    return username, password
 
 
 def get_postgres_conn(db: Optional[str] = None) -> psycopg2.extensions.connection:
@@ -39,17 +61,15 @@ def get_postgres_conn(db: Optional[str] = None) -> psycopg2.extensions.connectio
     -------------------------------------------------------
     """
     db = db or os.getenv("POSTGRES_DB") or DEFAULT_POSTGRES_DB
-    username = os.getenv("RELDB_USER")
-    password = os.getenv("RELDB_PASS")
-
-    assert username is not None, "Please set username to RELDB_USER env variable"
-    assert password is not None, "Please set password to RELDB_PASS env variable"
+    username, password = _get_postgres_credentials()
+    host = _resolve_setting(POSTGRES_HOST, _INITIAL_POSTGRES_HOST, "RELDB_HOST", "localhost")
+    port = _resolve_setting(POSTGRES_PORT, _INITIAL_POSTGRES_PORT, "RELDB_PORT", "5432")
     logger.info(
-        f"Connecting to PostgreSQL database '{db}' at {POSTGRES_HOST}:{POSTGRES_PORT} with user '{username}'."
+        f"Connecting to PostgreSQL database '{db}' at {host}:{port} with user '{username}'."
     )
     return psycopg2.connect(
-        host=POSTGRES_HOST,
-        port=POSTGRES_PORT,
+        host=host,
+        port=port,
         user=username,
         password=password,
         database=db,
@@ -68,14 +88,12 @@ def get_postgres_engine(db: Optional[str] = None) -> Engine:
     -------------------------------------------------------
     """
     db = db or os.getenv("POSTGRES_DB") or DEFAULT_POSTGRES_DB
-    username = os.getenv("RELDB_USER")
-    password = os.getenv("RELDB_PASS")
-
-    assert username is not None, "Please set username to RELDB_USER env variable"
-    assert password is not None, "Please set password to RELDB_PASS env variable"
+    username, password = _get_postgres_credentials()
+    host = _resolve_setting(POSTGRES_HOST, _INITIAL_POSTGRES_HOST, "RELDB_HOST", "localhost")
+    port = _resolve_setting(POSTGRES_PORT, _INITIAL_POSTGRES_PORT, "RELDB_PORT", "5432")
 
     engine = create_engine(
-        f"postgresql://{quote_plus(username)}:{quote_plus(password)}@{POSTGRES_HOST}:{POSTGRES_PORT}/{db}"
+        f"postgresql://{quote_plus(username)}:{quote_plus(password)}@{host}:{port}/{db}"
     )
     return engine
 
@@ -99,9 +117,12 @@ def get_s3_client() -> boto3.client:
     assert secret_key is not None, "Please set secret key to AWS_SECRET_ACCESS_KEY env variable"
     assert region is not None, "Please set region to AWS_DEFAULT_REGION env variable"
 
+    host = _resolve_setting(OBJSTORE_HOST, _INITIAL_OBJSTORE_HOST, "OBJSTORE_HOST", "localhost")
+    port = _resolve_setting(OBJSTORE_PORT, _INITIAL_OBJSTORE_PORT, "OBJSTORE_PORT", "3900")
+
     s3_client = boto3.client(
         "s3",
-        endpoint_url=f"http://{OBJSTORE_HOST}:{OBJSTORE_PORT}",
+        endpoint_url=f"http://{host}:{port}",
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
         region_name=region,

@@ -301,12 +301,36 @@ def get_songs_index():
         )
 
 
+def serialize_song_for_response(song: Any) -> dict[str, Any]:
+    """Serialize a Song model or row dict with rewritten cover URL and normalized lyrics."""
+    if isinstance(song, dict):
+        data = dict(song)
+        song_id = data.get("song_id")
+        meta = _meta_to_dict(data.get("meta"))
+        if "cover_art" in meta:
+            meta["cover_art"] = _rewrite_cover_art(song_id, meta.get("cover_art"))
+        if meta.get("lyrics"):
+            meta["lyrics"] = normalize_lyrics(meta.get("lyrics"))
+        data["meta"] = meta
+        return data
+
+    meta = _meta_to_dict(song.meta)
+    meta["cover_art"] = _rewrite_cover_art(song.song_id, meta.get("cover_art"))
+    if meta.get("lyrics"):
+        meta["lyrics"] = normalize_lyrics(meta.get("lyrics"))
+    return {
+        "song_id": str(song.song_id),
+        "title": song.title,
+        "artist_ids": [str(aid) for aid in (song.artist_ids or [])],
+        "meta": meta,
+        "created_at": song.created_at,
+        "updated_at": song.updated_at,
+    }
+
+
 def _format_generated_song(row: dict[str, Any]) -> dict[str, Any]:
-    """Copy a generated song row and rewrite any s3:// cover art URI."""
-    meta = _meta_to_dict(row.get("meta"))
-    if "cover_art" in meta:
-        meta["cover_art"] = _rewrite_cover_art(row.get("song_id"), meta.get("cover_art"))
-    return {**row, "meta": meta}
+    """Copy a generated song row, rewrite cover art URIs, and normalize lyrics."""
+    return serialize_song_for_response(row)
 
 
 @router.post(
@@ -339,7 +363,7 @@ def generate_song(
         )
 
     job = result.job
-    raw_status = getattr(job, "status", "pending")
+    raw_status = getattr(job, "status", None) or "pending"
     status_val = raw_status.value if hasattr(raw_status, "value") else raw_status
     raw_created_at = getattr(job, "created_at", None)
     created_at = (

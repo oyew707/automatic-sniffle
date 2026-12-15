@@ -289,10 +289,14 @@ def _parse_info_json(info_json_bytes: Optional[bytes]) -> dict[str, Any]:
     raw_artists = raw.get("artists")
     artists: list[str] = []
     if isinstance(raw_artists, list):
-        artists = [str(item).strip() for item in raw_artists if str(item).strip()]
+        artists = [
+            str(item).strip()
+            for item in raw_artists
+            if item is not None and str(item).strip()
+        ]
     elif isinstance(raw_artists, str) and raw_artists.strip():
         artists = [raw_artists.strip()]
-    else:
+    if not artists:
         for fallback_key in ("artist", "uploader", "channel", "creator"):
             val = raw.get(fallback_key)
             if isinstance(val, str) and val.strip():

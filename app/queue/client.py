@@ -23,7 +23,8 @@ def build_queue_dsn() -> Optional[str]:
     """Build the PostgreSQL DSN for homelab-queue from environment variables.
 
     Prefers ``HOMELAB_QUEUE_DSN`` if set; otherwise builds the DSN from
-    ``RELDB_USER``, ``RELDB_PASS``, ``RELDB_HOST``, ``RELDB_PORT``, and
+    ``RELDB_USER``/``RELDB_PASS`` (falling back to ``POSTGRES_USERNAME``/
+    ``POSTGRES_PASSWORD``), ``RELDB_HOST``, ``RELDB_PORT``, and
     ``QUEUE_DB_NAME`` (defaulting to ``"queue"``). Returns ``None`` if
     required credentials are absent.
     """
@@ -31,8 +32,8 @@ def build_queue_dsn() -> Optional[str]:
     if explicit_dsn:
         return explicit_dsn
 
-    user = os.getenv("RELDB_USER")
-    password = os.getenv("RELDB_PASS")
+    user = os.getenv("RELDB_USER") or os.getenv("POSTGRES_USERNAME")
+    password = os.getenv("RELDB_PASS") or os.getenv("POSTGRES_PASSWORD")
     if not user or not password:
         return None
 
@@ -70,11 +71,19 @@ def get_queue_client() -> Optional["QueueClient"]:
             )
             return None
 
+        client = None
         try:
             client = QueueClient.from_dsn(dsn, min_pool_size=1, max_pool_size=5)
             client.open(wait=True)
         except Exception as exc:
             logger.warning(f"Failed to connect to homelab-queue: {exc}")
+            if client is not None:
+                try:
+                    client.close()
+                except Exception as close_exc:
+                    logger.warning(
+                        f"Error closing failed homelab-queue client: {close_exc}"
+                    )
             return None
 
         _queue_client = client

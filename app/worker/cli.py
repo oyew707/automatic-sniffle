@@ -89,22 +89,26 @@ def process_one(
         )
         hb_thread.start()
 
+    result: Any = None
+    error: Optional[Exception] = None
     try:
         result = handle_job(job)
     except Exception as exc:
         logger.exception(f"Job {job.job_id} ({job.task_type}) failed: {exc}")
-        queue.fail(
-            job.job_id,
-            error=str(exc) or type(exc).__name__,
-            worker_id=worker_id,
-        )
-        return True
+        error = exc
     finally:
         stop_event.set()
         if hb_thread is not None:
             hb_thread.join(timeout=1.0)
 
-    queue.complete(job.job_id, worker_id=worker_id, result=result)
+    if error is not None:
+        queue.fail(
+            job.job_id,
+            error=str(error) or type(error).__name__,
+            worker_id=worker_id,
+        )
+    else:
+        queue.complete(job.job_id, worker_id=worker_id, result=result)
     return True
 
 
@@ -189,12 +193,17 @@ def poll_loop(
 ) -> None:
     """Continuously drain available jobs and sleep ``poll_seconds`` between cycles."""
     while True:
-        run_once(
-            queue,
-            worker_id=worker_id,
-            task_types=task_types,
-            lease_seconds=lease_seconds,
-        )
+        try:
+            run_once(
+                queue,
+                worker_id=worker_id,
+                task_types=task_types,
+                lease_seconds=lease_seconds,
+            )
+        except Exception as exc:
+            logger.exception(
+                f"Worker poll cycle failed; retrying after {poll_seconds}s: {exc}"
+            )
         if stop_event is not None:
             if stop_event.wait(poll_seconds):
                 break

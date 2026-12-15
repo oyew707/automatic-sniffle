@@ -71,9 +71,12 @@ def _set_guest_state(request: Request) -> None:
 
 
 def _build_auth_request(request: Request) -> Any:
-    """Forward ?token=<jwt> as a synthetic Bearer header when Authorization is absent."""
+    """Forward ?token=<jwt> as a synthetic Bearer header on /api/stream/* requests."""
     auth_header = (request.headers.get("Authorization") or "").strip()
     if auth_header:
+        return request
+
+    if not request.url.path.startswith("/api/stream/"):
         return request
 
     query_token = (request.query_params.get("token") or "").strip()
@@ -82,7 +85,11 @@ def _build_auth_request(request: Request) -> Any:
 
     merged_headers = dict(request.headers)
     merged_headers["authorization"] = f"Bearer {query_token}"
-    return SimpleNamespace(headers=Headers(merged_headers))
+    return SimpleNamespace(
+        headers=Headers(merged_headers),
+        url=request.url,
+        method=request.method,
+    )
 
 
 def _get_clerk_user_details(client: Clerk, user_id: str) -> dict[str, Any]:
@@ -120,7 +127,8 @@ async def verify_request(request: Request) -> bool:
     """
     -------------------------------------------------------
     Verify the incoming request via Clerk and populate request.state.
-    Supports Authorization Bearer header, __session cookie, and ?token=<jwt>.
+    Supports Authorization Bearer header, __session cookie, and ?token=<jwt>
+    on /api/stream/* routes.
     -------------------------------------------------------
     Parameters:
       request - incoming request object (Request)

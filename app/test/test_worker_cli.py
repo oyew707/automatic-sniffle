@@ -499,7 +499,9 @@ class TestWorkerHandlersAndCli(unittest.TestCase):
 
         mock_queue = MagicMock()
         mock_queue.dequeue.return_value = None
-        with patch.object(cli, "get_queue_client", return_value=mock_queue), patch.object(
+        with patch.object(cli, "load_dotenv"), patch.object(
+            cli, "get_queue_client", return_value=mock_queue
+        ), patch.object(
             cli, "close_queue_client"
         ) as mock_close, patch.object(
             cli, "scan_missing", return_value={"songs_scanned": 0, "jobs_enqueued": 0, "by_task": {}}
@@ -518,8 +520,207 @@ class TestWorkerHandlersAndCli(unittest.TestCase):
         )
         self.assertEqual(mock_close.call_count, 2)
 
-        with patch.object(cli, "get_queue_client", return_value=None):
+        with patch.object(cli, "load_dotenv"), patch.object(
+            cli, "get_queue_client", return_value=None
+        ):
             self.assertEqual(cli.main(["--once"]), 1)
+
+    def test_ensure_ml_compatible_audio_transcodes_m4a_and_skips_native_formats(self):
+        import types
+        import numpy as np
+        from app.worker import handlers
+        from app.db.repository import storage
+        from app.db.schema import Song, SongMetadata
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            wav_file = os.path.join(tmp_dir, "native.wav")
+            mp3_file = os.path.join(tmp_dir, "native.mp3")
+            flac_file = os.path.join(tmp_dir, "native.flac")
+            m4a_file = os.path.join(tmp_dir, "upload.m4a")
+            for p in (wav_file, mp3_file, flac_file, m4a_file):
+                open(p, "wb").write(b"dummy")
+
+            # Native formats pass through untouched without importing librosa/soundfile
+            self.assertEqual(handlers._ensure_ml_compatible_audio(wav_file), wav_file)
+            self.assertEqual(handlers._ensure_ml_compatible_audio(mp3_file), mp3_file)
+            self.assertEqual(handlers._ensure_ml_compatible_audio(flac_file), flac_file)
+
+            # Stereo (2, N) array from librosa.load(..., sr=None, mono=False) is transposed for soundfile
+            fake_samples = np.zeros((2, 1600), dtype=np.float32)
+            fake_librosa = types.ModuleType("librosa")
+            fake_librosa.load = MagicMock(return_value=(fake_samples, 44100))
+            fake_soundfile = types.ModuleType("soundfile")
+            fake_soundfile.write = MagicMock()
+
+            with patch.dict(
+                sys.modules, {"librosa": fake_librosa, "soundfile": fake_soundfile}
+            ):
+                transcoded = handlers._ensure_ml_compatible_audio(m4a_file)
+
+            self.assertTrue(transcoded.endswith(".wav"))
+            self.assertEqual(transcoded, os.path.join(tmp_dir, "upload.wav"))
+            fake_librosa.load.assert_called_once_with(m4a_file, sr=None, mono=False)
+            write_args = fake_soundfile.write.call_args.args
+            self.assertEqual(write_args[0], transcoded)
+            self.assertEqual(write_args[1].shape, (1600, 2))
+            self.assertEqual(write_args[2], 44100)
+
+        # End-to-end through handle_get_embedding on an .m4a song in S3
+        sid = uuid4()
+        m4a_song = Song(
+            song_id=sid,
+            title="M4A Upload",
+            artist_ids=[uuid4()],
+            meta=SongMetadata(object_file=f"{sid}.m4a"),
+        )
+        self.s3.put_object(Bucket="music-catalog", Key=f"{sid}.m4a", Body=b"m4abytes")
+        job = MagicMock(
+            job_id=uuid4(), task_type="get_embedding", payload={"song_id": str(sid)}
+        )
+
+        def fake_transcode(path: str) -> str:
+            wav_out = os.path.splitext(path)[0] + ".wav"
+            open(wav_out, "wb").write(b"RIFFwav")
+            return wav_out
+
+        with patch.object(storage, "get_s3_client", return_value=self.s3), patch.object(
+            handlers, "get_song", return_value=m4a_song
+        ), patch.object(
+            handlers, "_ensure_ml_compatible_audio", side_effect=fake_transcode
+        ) as mock_transcode, patch.object(
+            handlers, "_compute_embedding", return_value=[0.5, 0.5]
+        ) as mock_embed, patch.object(
+            handlers, "upsert_song_embedding", return_value=True
+        ):
+            handlers.handle_job(job)
+
+        self.assertTrue(mock_transcode.call_args.args[0].endswith(".m4a"))
+        self.assertTrue(mock_embed.call_args.args[0].endswith(".wav"))
+
+    def test_handle_generate_song_whitespace_model_and_post_commit_enqueue_resilience(self):
+        from app.worker import handlers
+        from app.db.repository import storage
+        from app.db.schema import Artist, Song
+
+        ai_artist = Artist(
+            person_id=uuid4(), username="sniffle-ai", name="Sniffle AI", is_band=False
+        )
+        job = MagicMock(
+            job_id=uuid4(),
+            task_type="generate_song",
+            payload={"user_id": "user_2abc", "mood": "evening drizzle", "duration_seconds": 15},
+        )
+        fake_cmd = f'{sys.executable} -c "import pathlib,sys; pathlib.Path(sys.argv[1]).write_bytes(b\'RIFFfakewav\')" "{{output_path}}"'
+
+        with patch.dict(
+            os.environ,
+            {"AUDIO_CPP_CMD": fake_cmd, "AUDIO_CPP_MODEL_NAME": "   "},
+        ), patch.object(storage, "get_s3_client", return_value=self.s3), patch.object(
+            handlers, "get_or_create_ai_artist", return_value=ai_artist
+        ), patch.object(
+            handlers,
+            "_extract_audio_features",
+            return_value={"duration": 15, "bpm": 80, "key": "C", "sampling_rate": 44100},
+        ), patch.object(
+            handlers, "insert_song", side_effect=lambda s, audio_embedding=None: s
+        ), patch.object(
+            handlers, "enqueue_specific_tasks", side_effect=RuntimeError("queue blip")
+        ), patch.object(
+            handlers, "enqueue_cover_art_generation", side_effect=RuntimeError("queue blip 2")
+        ):
+            result = handlers.handle_job(job)
+
+        self.assertEqual(result["model"], handlers.DEFAULT_GENERATION_MODEL)
+
+    def test_cli_main_calls_load_dotenv_before_connecting(self):
+        from app.db.repository import base_db, storage
+        from app.queue import client as queue_client
+        from app.worker import cli
+
+        observed: dict[str, object] = {}
+        mock_queue = MagicMock()
+        mock_queue.dequeue.return_value = None
+
+        def fake_load_dotenv():
+            os.environ["POSTGRES_USERNAME"] = "dotenv_user"
+            os.environ["POSTGRES_PASSWORD"] = "dotenv_pass"
+            os.environ["POSTGRES_DB"] = "dotenv_db"
+            os.environ["S3_BUCKET_NAME"] = "dotenv-bucket"
+
+        def fake_get_queue_client():
+            observed["dsn"] = queue_client.build_queue_dsn()
+            observed["db"] = base_db.get_db_name()
+            observed["bucket"] = storage.get_bucket_name()
+            return mock_queue
+
+        with patch.dict(os.environ, {}, clear=True), patch.object(
+            cli, "load_dotenv", side_effect=fake_load_dotenv
+        ), patch.object(
+            cli, "get_queue_client", side_effect=fake_get_queue_client
+        ), patch.object(cli, "close_queue_client"):
+            rc = cli.main(["--once"])
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            observed,
+            {
+                "dsn": "postgresql://dotenv_user:dotenv_pass@localhost:5432/queue",
+                "db": "dotenv_db",
+                "bucket": "dotenv-bucket",
+            },
+        )
+
+    def test_cli_process_one_stops_heartbeat_thread_before_fail_or_complete_and_poll_recovers(self):
+        import threading
+        from app.worker import cli
+
+        jid = uuid4()
+        job = MagicMock(
+            job_id=jid, task_type="get_genre", payload={"song_id": str(uuid4())}
+        )
+        events: list[str] = []
+        created_threads: list[threading.Thread] = []
+        orig_thread_cls = threading.Thread
+
+        def tracked_thread(*args, **kwargs):
+            t = orig_thread_cls(*args, **kwargs)
+            created_threads.append(t)
+            return t
+
+        def checked_fail(*args, **kwargs):
+            events.append(f"fail:alive={created_threads[-1].is_alive()}")
+
+        mock_queue = MagicMock()
+        mock_queue.dequeue.return_value = job
+        mock_queue.fail.side_effect = checked_fail
+
+        with patch.object(cli.threading, "Thread", side_effect=tracked_thread), patch.object(
+            cli, "handle_job", side_effect=RuntimeError("boom")
+        ):
+            cli.process_one(mock_queue, worker_id="w1", lease_seconds=5.0)
+
+        self.assertEqual(events, ["fail:alive=False"])
+
+        # poll_loop logs and continues across transient run_once exceptions
+        stop_event = threading.Event()
+        calls = 0
+
+        def flaky_run_once(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("transient DB outage")
+            stop_event.set()
+            return 0
+
+        with patch.object(cli, "run_once", side_effect=flaky_run_once):
+            cli.poll_loop(
+                mock_queue,
+                worker_id="w1",
+                poll_seconds=0.001,
+                stop_event=stop_event,
+            )
+        self.assertEqual(calls, 2)
 
 
 if __name__ == "__main__":

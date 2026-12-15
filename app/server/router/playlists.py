@@ -29,6 +29,7 @@ from app.db.repository import (
     reorder_song_in_playlist,
     delete_playlist,
 )
+from app.server.router.songs import serialize_song_for_response
 from app.server.schema import (
     CreatePlaylistRequest,
     AddSongToPlaylistRequest,
@@ -107,7 +108,7 @@ def get_playlist_songs(playlist_id: str, request: Request):
             detail="Error occurred while fetching playlist songs",
         )
 
-    return res
+    return [serialize_song_for_response(song) for song in res]
 
 
 @router.get(
@@ -157,7 +158,7 @@ def get_playlist_metadata(playlist_id: str, request: Request):
             detail="Error occurred while fetching playlist metadata",
         )
 
-    return res.model_dump() if res else {}
+    return [serialize_song_for_response(song) for song in res].model_dump() if res else {}
 
 
 @router.get(

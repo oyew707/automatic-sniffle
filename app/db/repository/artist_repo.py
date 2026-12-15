@@ -8,7 +8,6 @@ Email:   eo2233@nyu.edu
 """
 
 # Imports
-from functools import lru_cache
 from typing import Optional, Any
 from uuid import UUID
 from psycopg2.extras import register_uuid
@@ -17,6 +16,7 @@ from app.db.repository.base_db import (
     normalize_text,
     fetch_one,
     fetch_all,
+    ttl_cache,
     upsert_one,
 )
 from app.db.schema import Artist, Song
@@ -27,9 +27,10 @@ logger = get_logger(__name__, "info")
 register_uuid()
 AI_ARTIST_USERNAME = "sniffle-ai"
 AI_ARTIST_NAME = "Sniffle AI"
+ARTIST_CACHE_TTL_SECONDS = 30.0
 
 
-@lru_cache(maxsize=512)
+@ttl_cache(maxsize=512, ttl=ARTIST_CACHE_TTL_SECONDS)
 def get_artist(
     username: Optional[str] = None, artist_id: Optional[UUID] = None
 ) -> Optional[Artist]:
@@ -61,7 +62,7 @@ def get_artist(
     return Artist(**row) if row else None
 
 
-@lru_cache(maxsize=1024)
+@ttl_cache(maxsize=1024, ttl=ARTIST_CACHE_TTL_SECONDS)
 def get_songs_by_artist(
     artist_id: UUID | None = None, user_name: str | None = None
 ) -> list[Song]:

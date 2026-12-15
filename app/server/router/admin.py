@@ -50,7 +50,11 @@ from app.queue.sniffle_tasks import (
     enqueue_specific_tasks,
     list_active_tasks_by_song,
 )
-from app.server.router.songs import _meta_to_dict, _rewrite_cover_art
+from app.server.router.songs import (
+    _meta_to_dict,
+    _rewrite_cover_art,
+    serialize_song_for_response,
+)
 from app.server.schema import AdminRequeueRequest, AdminUpdateSongRequest
 from app.server.security import require_admin
 from app.utils.audio_tags import extract_audio_metadata, normalize_release_date
@@ -174,27 +178,21 @@ def _is_ai_song(
 
 def _serialize_song(song: Song) -> dict[str, Any]:
     """Serialize a Song model with rewritten cover URL and normalized lyrics."""
-    meta = _meta_to_dict(song.meta)
-    meta["cover_art"] = _rewrite_cover_art(song.song_id, meta.get("cover_art"))
-    if meta.get("lyrics"):
-        meta["lyrics"] = normalize_lyrics(meta.get("lyrics"))
-    return {
-        "song_id": str(song.song_id),
-        "title": song.title,
-        "artist_ids": [str(aid) for aid in (song.artist_ids or [])],
-        "meta": meta,
-        "created_at": song.created_at,
-        "updated_at": song.updated_at,
-    }
+    return serialize_song_for_response(song)
 
 
-def _safe_delete_s3_keys(keys: list[str]) -> None:
-    """Best-effort cleanup of uploaded S3 objects when a DB write fails."""
+def _safe_delete_s3_keys(keys: list[str]) -> tuple[list[str], list[str]]:
+    """Best-effort deletion of S3 objects, returning (deleted_keys, warnings)."""
+    deleted_keys: list[str] = []
+    warnings: list[str] = []
     for key in keys:
         try:
-            delete_object(key)
+            if delete_object(key):
+                deleted_keys.append(key)
         except Exception as exc:
             logger.warning(f"Failed to clean up S3 object {key}: {exc}")
+            warnings.append(f"{key}: {exc}")
+    return deleted_keys, warnings
 
 
 def _safe_enqueue_missing(song: Song, meta_dict: dict[str, Any]) -> list[str]:
@@ -712,19 +710,23 @@ def patch_admin_song(
             val = getattr(payload, scalar_field)
             if val is not None:
                 meta_updates[scalar_field] = val
-    for str_field in ("key", "release_date"):
-        if str_field in fields_set:
-            val = getattr(payload, str_field)
-            if val is not None:
-                meta_updates[str_field] = val.strip()
+    if "key" in fields_set and payload.key is not None:
+        meta_updates["key"] = payload.key.strip()
+    if "release_date" in fields_set and payload.release_date is not None:
+        meta_updates["release_date"] = normalize_release_date(payload.release_date)
     if "description" in fields_set:
         meta_updates["description"] = (
             payload.description.strip() if payload.description else None
         )
     if "cover_art" in fields_set:
-        meta_updates["cover_art"] = (
-            payload.cover_art.strip() if payload.cover_art else None
-        )
+        cleaned_cover = payload.cover_art.strip() if payload.cover_art else None
+        existing_cover = _meta_to_dict(existing.meta).get("cover_art")
+        if not (
+            cleaned_cover == f"/api/songs/{parsed_id}/cover"
+            and isinstance(existing_cover, str)
+            and existing_cover.startswith("s3://")
+        ):
+            meta_updates["cover_art"] = cleaned_cover
     if "lyrics" in fields_set:
         meta_updates["lyrics"] = (
             normalize_lyrics(payload.lyrics) if payload.lyrics else None
@@ -773,22 +775,23 @@ def delete_admin_song(song_id: str, _: str = Depends(require_admin)):
         )
 
     meta = _meta_to_dict(deleted.meta)
-    deleted_s3_keys: list[str] = []
+    keys_to_delete: list[str] = []
 
     object_file = meta.get("object_file")
     if isinstance(object_file, str) and object_file.strip():
-        if delete_object(object_file):
-            deleted_s3_keys.append(object_file)
+        keys_to_delete.append(object_file)
 
     cover_art = meta.get("cover_art")
     if isinstance(cover_art, str) and cover_art.startswith("s3://"):
-        if delete_object(cover_art):
-            deleted_s3_keys.append(cover_art)
+        keys_to_delete.append(cover_art)
+
+    deleted_s3_keys, s3_warnings = _safe_delete_s3_keys(keys_to_delete)
 
     return {
         "deleted": True,
         "song_id": str(deleted.song_id),
         "deleted_s3_keys": deleted_s3_keys,
+        "s3_warnings": s3_warnings,
     }
 
 
@@ -815,7 +818,7 @@ def requeue_song_tasks(
         )
 
     meta = _meta_to_dict(song.meta)
-    if body is None:
+    if body is None or body.tasks is None:
         try:
             embedding = get_song_embedding(parsed_id)
             ai_artist_id = _safe_get_ai_artist_id()
@@ -836,6 +839,11 @@ def requeue_song_tasks(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Task queue is unavailable",
             ) from exc
+    elif not body.tasks:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="tasks list cannot be empty",
+        )
     else:
         mood = body.mood if body.mood is not None else (meta.get("generation_mood") or "")
         try:

@@ -8,7 +8,6 @@ Email:   eo2233@nyu.edu
 """
 
 # Imports
-from functools import lru_cache
 from typing import Optional, Any
 from uuid import UUID
 from psycopg2.extras import register_uuid
@@ -18,6 +17,8 @@ from app.db.repository.base_db import (
     normalize_text,
     fetch_one,
     fetch_all,
+    get_db_name,
+    ttl_cache,
     upsert_one,
     AccessDeniedError,
     POST_DB,
@@ -30,9 +31,18 @@ from app.utils.song_ordering import next_position, position_between, InsertionEr
 # Constants
 logger = get_logger(__name__, "info")
 register_uuid()
+PLAYLIST_CACHE_TTL_SECONDS = 30.0
+_INITIAL_PLAYLIST_POST_DB = POST_DB
 
 
-@lru_cache(maxsize=512)
+def _get_playlist_db_name() -> str:
+    """Return active DB name, honoring legacy test patches on playlist_repo.POST_DB."""
+    if POST_DB != _INITIAL_PLAYLIST_POST_DB:
+        return POST_DB
+    return get_db_name()
+
+
+@ttl_cache(maxsize=512, ttl=PLAYLIST_CACHE_TTL_SECONDS)
 def get_playlist(
     playlist_id: Optional[UUID] = None, name: Optional[str] = None
 ) -> Optional[Playlist]:
@@ -159,6 +169,7 @@ def _upsert_playlist(playlist: Playlist, is_album: bool) -> Optional[Playlist]:
         "Clearing cache for get_playlist to ensure fresh data is fetched next time."
     )
     get_playlist.cache_clear()  # Clear the cache for get_playlist to ensure fresh data is fetched next time
+    get_songs_in_playlist.cache_clear()
     return Playlist(**row) if row else None
 
 
@@ -231,6 +242,8 @@ def add_song_to_playlist(
             "position": position,
         },
     )
+    if row:
+        get_songs_in_playlist.cache_clear()
     return bool(row)
 
 
@@ -250,7 +263,7 @@ def remove_song_from_playlist(playlist_id: UUID, song_id: UUID) -> bool:
     playlist_id = normalize_uuid(playlist_id)
 
     logger.info(f"Removing song {song_id} from playlist {playlist_id}")
-    conn = get_postgres_conn(POST_DB)
+    conn = get_postgres_conn(_get_playlist_db_name())
     result = False
     try:
         with conn.cursor() as cursor:
@@ -269,6 +282,8 @@ def remove_song_from_playlist(playlist_id: UUID, song_id: UUID) -> bool:
         result = False
     finally:
         conn.close()
+    if result:
+        get_songs_in_playlist.cache_clear()
     return result
 
 
@@ -370,6 +385,8 @@ def reorder_song_in_playlist(
         """,
         {"position": new_position, "playlist_id": playlist_id, "song_id": song_id},
     )
+    if row:
+        get_songs_in_playlist.cache_clear()
     return new_position if row else None
 
 
@@ -393,7 +410,7 @@ def _get_playlist_song_positions(playlist_id: UUID) -> list[dict[str, Any]]:
     return fetch_all(query, {"playlist_id": playlist_id})
 
 
-@lru_cache(maxsize=1024)
+@ttl_cache(maxsize=1024, ttl=PLAYLIST_CACHE_TTL_SECONDS)
 def get_songs_in_playlist(
     user_id, user_role, playlist_id: UUID, playlist_name: str = None
 ) -> list[dict[str, Any]]:
@@ -500,7 +517,7 @@ def delete_playlist(playlist_id: UUID) -> bool:
     """
     playlist_id = normalize_uuid(playlist_id)
     logger.info(f"Deleting playlist {playlist_id} and its associated songs.")
-    conn = get_postgres_conn(POST_DB)
+    conn = get_postgres_conn(_get_playlist_db_name())
     result = False
     try:
         with conn.cursor() as cursor:
@@ -526,6 +543,9 @@ def delete_playlist(playlist_id: UUID) -> bool:
         conn.rollback()
     finally:
         conn.close()
+    if result:
+        get_playlist.cache_clear()
+        get_songs_in_playlist.cache_clear()
     return result
 
 
@@ -553,7 +573,7 @@ def playlist_rebalance(playlist_id: UUID) -> bool:
         new_positions[song_id] = last_position
 
     # Update the positions in the database
-    conn = get_postgres_conn(POST_DB)
+    conn = get_postgres_conn(_get_playlist_db_name())
     result = False
     try:
         with conn.cursor() as cursor:
@@ -577,4 +597,6 @@ def playlist_rebalance(playlist_id: UUID) -> bool:
         logger.error(f"Error rebalancing positions for playlist {playlist_id}: {e}")
     finally:
         conn.close()
+    if result:
+        get_songs_in_playlist.cache_clear()
     return result

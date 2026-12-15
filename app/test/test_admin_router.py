@@ -721,6 +721,19 @@ class TestAdminRouter(unittest.TestCase):
             missing_resp = self._client().delete(f"/api/admin/songs/{uuid4()}")
         self.assertEqual(missing_resp.status_code, 404)
 
+        # S3 delete error after committed DB delete logs warning and still returns 200
+        with patch.object(
+            admin_router, "delete_song", return_value=deleted_song
+        ), patch.object(
+            admin_router, "delete_object", side_effect=RuntimeError("S3 timeout")
+        ):
+            s3_err_resp = self._client().delete(f"/api/admin/songs/{sid}")
+        self.assertEqual(s3_err_resp.status_code, 200)
+        s3_err_body = s3_err_resp.json()
+        self.assertTrue(s3_err_body["deleted"])
+        self.assertEqual(s3_err_body["deleted_s3_keys"], [])
+        self.assertEqual(len(s3_err_body["s3_warnings"]), 2)
+
     def test_admin_requeue_specific_and_missing_tasks(self):
         from app.db.schema import Song, SongMetadata
         from app.server.router import admin as admin_router
@@ -750,20 +763,32 @@ class TestAdminRouter(unittest.TestCase):
             {"title": "Midnight Drive", "mood": "neon rain"},
         )
 
-        # Omitted body -> enqueue missing tasks
-        with patch.object(admin_router, "get_song", return_value=song), patch.object(
-            admin_router, "get_song_embedding", return_value=None
-        ), patch.object(
-            admin_router, "get_artist", return_value=None
-        ), patch.object(
-            admin_router,
-            "enqueue_missing_tasks_for_song",
-            return_value=["get_embedding", "get_genre"],
-        ) as mock_missing:
-            resp_missing = self._client().post(f"/api/admin/songs/{sid}/requeue")
-        self.assertEqual(resp_missing.status_code, 200)
-        self.assertEqual(resp_missing.json()["enqueued_tasks"], ["get_embedding", "get_genre"])
-        mock_missing.assert_called_once()
+        # Omitted body, {}, and {"tasks": null} -> enqueue missing tasks; {"tasks": []} -> 400
+        for req_kwargs in ({}, {"json": {}}, {"json": {"tasks": None}}):
+            with patch.object(admin_router, "get_song", return_value=song), patch.object(
+                admin_router, "get_song_embedding", return_value=None
+            ), patch.object(
+                admin_router, "get_artist", return_value=None
+            ), patch.object(
+                admin_router,
+                "enqueue_missing_tasks_for_song",
+                return_value=["get_embedding", "get_genre"],
+            ) as mock_missing:
+                resp_missing = self._client().post(
+                    f"/api/admin/songs/{sid}/requeue", **req_kwargs
+                )
+            self.assertEqual(resp_missing.status_code, 200)
+            self.assertEqual(
+                resp_missing.json()["enqueued_tasks"], ["get_embedding", "get_genre"]
+            )
+            mock_missing.assert_called_once()
+
+        with patch.object(admin_router, "get_song", return_value=song):
+            empty_tasks_resp = self._client().post(
+                f"/api/admin/songs/{sid}/requeue",
+                json={"tasks": []},
+            )
+        self.assertEqual(empty_tasks_resp.status_code, 400)
 
         # Invalid task -> 400
         with patch.object(admin_router, "get_song", return_value=song):
@@ -871,6 +896,83 @@ class TestAdminRouter(unittest.TestCase):
         self.assertEqual(fallback.title, "07 - Midnight Coffee")
         self.assertEqual(fallback.artists, [])
         self.assertEqual(fallback.duration, 0)
+
+        # .info.json filters None from artists and falls back when artists is empty
+        null_artists_info = json.dumps(
+            {"title": "T1", "artists": [None, " "], "uploader": "Fallback Uploader"}
+        ).encode()
+        t_null = extract_audio_metadata("t1.flac", b"fLaCbad", null_artists_info)
+        self.assertEqual(t_null.artists, ["Fallback Uploader"])
+
+        empty_artists_info = json.dumps(
+            {"title": "T2", "artists": [], "artist": "Fallback Artist"}
+        ).encode()
+        t_empty = extract_audio_metadata("t2.flac", b"fLaCbad", empty_artists_info)
+        self.assertEqual(t_empty.artists, ["Fallback Artist"])
+
+        mixed_artists_info = json.dumps(
+            {"title": "T3", "artists": ["Nujabes", None, "Uyama Hiroto"]}
+        ).encode()
+        t_mixed = extract_audio_metadata("t3.flac", b"fLaCbad", mixed_artists_info)
+        self.assertEqual(t_mixed.artists, ["Nujabes", "Uyama Hiroto"])
+
+    def test_admin_patch_preserves_s3_cover_art_on_proxy_roundtrip_and_normalizes_release_date(self):
+        from app.db.schema import Song, SongMetadata
+        from app.server.router import admin as admin_router
+
+        sid = uuid4()
+        aid = uuid4()
+        existing = Song(
+            song_id=sid,
+            title="S3 Cover Track",
+            artist_ids=[aid],
+            meta=SongMetadata(
+                duration=180,
+                object_file=f"{sid}.flac",
+                cover_art=f"s3://covers/{sid}.png",
+            ),
+        )
+
+        with patch.object(admin_router, "get_song", return_value=existing), patch.object(
+            admin_router, "update_song", return_value=existing
+        ) as mock_update:
+            resp = self._client().patch(
+                f"/api/admin/songs/{sid}",
+                json={
+                    "title": "Edited Title",
+                    "cover_art": f" /api/songs/{sid}/cover ",
+                    "release_date": "20240229",
+                },
+            )
+
+        self.assertEqual(resp.status_code, 200)
+        meta_arg = mock_update.call_args.kwargs["meta_updates"]
+        self.assertNotIn("cover_art", meta_arg)
+        self.assertEqual(meta_arg["release_date"], "2024-02-29")
+
+        # External URL override or explicit clear still updates cover_art
+        with patch.object(admin_router, "get_song", return_value=existing), patch.object(
+            admin_router, "update_song", return_value=existing
+        ) as mock_update_ext:
+            ext_resp = self._client().patch(
+                f"/api/admin/songs/{sid}",
+                json={"cover_art": "https://cdn.example.com/new.jpg"},
+            )
+        self.assertEqual(ext_resp.status_code, 200)
+        self.assertEqual(
+            mock_update_ext.call_args.kwargs["meta_updates"]["cover_art"],
+            "https://cdn.example.com/new.jpg",
+        )
+
+        with patch.object(admin_router, "get_song", return_value=existing), patch.object(
+            admin_router, "update_song", return_value=existing
+        ) as mock_update_clr:
+            clr_resp = self._client().patch(
+                f"/api/admin/songs/{sid}",
+                json={"cover_art": ""},
+            )
+        self.assertEqual(clr_resp.status_code, 200)
+        self.assertIsNone(mock_update_clr.call_args.kwargs["meta_updates"]["cover_art"])
 
 
 if __name__ == "__main__":

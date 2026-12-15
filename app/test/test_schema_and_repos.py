@@ -219,6 +219,186 @@ class TestSchemaAndRepos(unittest.TestCase):
         ):
             self.assertTrue(hasattr(repository, sym), f"Missing export: {sym}")
 
+        self.assertIn("NULLIF(songs.meta->>'duration', '')::numeric::int", index_sql)
+
+    def test_ttl_cache_expires_respects_maxsize_and_exposes_cache_info_and_clear(self):
+        from app.db.repository import base_db
+
+        now = [100.0]
+        calls = 0
+
+        @base_db.ttl_cache(maxsize=2, ttl=30.0)
+        def cached_lookup(key: str) -> str:
+            nonlocal calls
+            calls += 1
+            return f"val:{key}:{calls}"
+
+        with patch.object(base_db.time, "monotonic", side_effect=lambda: now[0]):
+            first = cached_lookup("a")
+            second = cached_lookup("a")
+            self.assertEqual(first, second)
+            self.assertEqual(calls, 1)
+            info = cached_lookup.cache_info()
+            self.assertEqual((info.hits, info.misses, info.maxsize, info.currsize), (1, 1, 2, 1))
+
+            # Advance past 30s TTL -> cache entry expires and refreshes
+            now[0] += 30.5
+            refreshed = cached_lookup("a")
+            self.assertNotEqual(refreshed, first)
+            self.assertEqual(calls, 2)
+
+            # LRU eviction keeps size <= maxsize=2
+            cached_lookup("b")
+            cached_lookup("c")
+            self.assertLessEqual(cached_lookup.cache_info().currsize, 2)
+
+            cached_lookup.cache_clear()
+            cleared = cached_lookup.cache_info()
+            self.assertEqual((cleared.hits, cleared.misses, cleared.currsize), (0, 0, 0))
+
+    def test_repo_caches_expire_and_invalidate_across_song_and_playlist_mutations(self):
+        from app.db.repository import artist_repo, base_db, playlist_repo, song_repo
+        from app.db.schema import Playlist, Song, SongMetadata
+
+        sid = uuid4()
+        aid = uuid4()
+        pid = uuid4()
+        now = [500.0]
+        song_row = {
+            "song_id": sid,
+            "title": "Cached Song",
+            "artist_ids": [aid],
+            "meta": SongMetadata(duration=60).model_dump(),
+        }
+        playlist_row = {
+            "playlist_id": pid,
+            "name": "Mix",
+            "description": None,
+            "user_ids": [aid],
+            "is_album": False,
+            "public": True,
+        }
+        song_obj = Song(**song_row)
+        playlist_obj = Playlist(**playlist_row)
+
+        song_repo.get_song.cache_clear()
+        artist_repo.get_songs_by_artist.cache_clear()
+        playlist_repo.get_playlist.cache_clear()
+        playlist_repo.get_songs_in_playlist.cache_clear()
+
+        with patch.object(base_db.time, "monotonic", side_effect=lambda: now[0]):
+            with patch.object(song_repo, "fetch_one", return_value=song_row) as mock_fetch_song:
+                self.assertEqual(song_repo.get_song(song_id=sid).title, "Cached Song")
+                self.assertEqual(song_repo.get_song(song_id=sid).title, "Cached Song")
+                self.assertEqual(mock_fetch_song.call_count, 1)
+                now[0] += 31.0
+                self.assertEqual(song_repo.get_song(song_id=sid).title, "Cached Song")
+                self.assertEqual(mock_fetch_song.call_count, 2)
+
+            with patch.object(artist_repo, "fetch_all", return_value=[song_row]) as mock_artist_songs:
+                self.assertEqual(len(artist_repo.get_songs_by_artist(artist_id=aid)), 1)
+                self.assertEqual(len(artist_repo.get_songs_by_artist(artist_id=aid)), 1)
+                self.assertEqual(mock_artist_songs.call_count, 1)
+                now[0] += 31.0
+                self.assertEqual(len(artist_repo.get_songs_by_artist(artist_id=aid)), 1)
+                self.assertEqual(mock_artist_songs.call_count, 2)
+
+            # Song mutations invalidate artist and playlist song caches too
+            with patch.object(song_repo, "upsert_one", return_value=song_row), patch.object(
+                artist_repo.get_songs_by_artist, "cache_clear", wraps=artist_repo.get_songs_by_artist.cache_clear
+            ) as mock_art_clear, patch.object(
+                playlist_repo.get_songs_in_playlist,
+                "cache_clear",
+                wraps=playlist_repo.get_songs_in_playlist.cache_clear,
+            ) as mock_pl_songs_clear:
+                song_repo.insert_song(song_obj)
+            self.assertEqual(mock_art_clear.call_count, 1)
+            self.assertEqual(mock_pl_songs_clear.call_count, 1)
+
+            with patch.object(song_repo, "get_song", return_value=song_obj), patch.object(
+                song_repo, "upsert_one", return_value=song_row
+            ), patch.object(
+                artist_repo.get_songs_by_artist, "cache_clear"
+            ) as mock_art_clear_upd, patch.object(
+                playlist_repo.get_songs_in_playlist, "cache_clear"
+            ) as mock_pl_songs_clear_upd:
+                song_repo.update_song(sid, title="Updated")
+            mock_art_clear_upd.assert_called_once()
+            mock_pl_songs_clear_upd.assert_called_once()
+
+            mock_conn = MagicMock()
+            mock_cursor = MagicMock()
+            mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+            with patch.object(song_repo, "get_song", return_value=song_obj), patch.object(
+                song_repo, "get_postgres_conn", return_value=mock_conn
+            ), patch.object(
+                artist_repo.get_songs_by_artist, "cache_clear"
+            ) as mock_art_clear_del, patch.object(
+                playlist_repo.get_songs_in_playlist, "cache_clear"
+            ) as mock_pl_songs_clear_del:
+                song_repo.delete_song(sid)
+            mock_art_clear_del.assert_called_once()
+            mock_pl_songs_clear_del.assert_called_once()
+
+            # Playlist mutations clear get_songs_in_playlist (and delete_playlist clears get_playlist)
+            with patch.object(playlist_repo, "get_playlist", return_value=playlist_obj), patch.object(
+                playlist_repo, "fetch_all", return_value=[song_row]
+            ) as mock_pl_fetch:
+                playlist_repo.get_songs_in_playlist(aid, "admin", pid)
+                playlist_repo.get_songs_in_playlist(aid, "admin", pid)
+                self.assertEqual(mock_pl_fetch.call_count, 1)
+                now[0] += 31.0
+                playlist_repo.get_songs_in_playlist(aid, "admin", pid)
+                self.assertEqual(mock_pl_fetch.call_count, 2)
+
+            with patch.object(
+                playlist_repo, "_get_playlist_song_positions", return_value=[]
+            ), patch.object(
+                playlist_repo, "upsert_one", return_value={"playlist_id": pid, "song_id": sid, "position": "i"}
+            ), patch.object(
+                playlist_repo.get_songs_in_playlist, "cache_clear"
+            ) as mock_add_clear:
+                playlist_repo.add_song_to_playlist(pid, sid)
+            mock_add_clear.assert_called_once()
+
+            mock_cursor.rowcount = 1
+            with patch.object(playlist_repo, "get_postgres_conn", return_value=mock_conn), patch.object(
+                playlist_repo.get_songs_in_playlist, "cache_clear"
+            ) as mock_rm_clear:
+                self.assertTrue(playlist_repo.remove_song_from_playlist(pid, sid))
+            mock_rm_clear.assert_called_once()
+
+            sid2 = uuid4()
+            with patch.object(playlist_repo, "get_playlist", return_value=playlist_obj), patch.object(
+                playlist_repo,
+                "_get_playlist_song_positions",
+                return_value=[{"song_id": sid, "position": "i"}, {"song_id": sid2, "position": "j"}],
+            ), patch.object(
+                playlist_repo, "upsert_one", return_value={"playlist_id": pid, "song_id": sid, "position": "k"}
+            ), patch.object(
+                playlist_repo.get_songs_in_playlist, "cache_clear"
+            ) as mock_reord_clear:
+                playlist_repo.reorder_song_in_playlist(aid, "admin", pid, sid, after_song_id=sid2)
+            mock_reord_clear.assert_called_once()
+
+            with patch.object(playlist_repo, "upsert_one", return_value=playlist_row), patch.object(
+                playlist_repo.get_playlist, "cache_clear"
+            ) as mock_up_pl_clear, patch.object(
+                playlist_repo.get_songs_in_playlist, "cache_clear"
+            ) as mock_up_songs_clear:
+                playlist_repo._upsert_playlist(playlist_obj, is_album=False)
+            mock_up_pl_clear.assert_called_once()
+            mock_up_songs_clear.assert_called_once()
+
+            with patch.object(playlist_repo, "get_postgres_conn", return_value=mock_conn), patch.object(
+                playlist_repo.get_playlist, "cache_clear"
+            ) as mock_del_pl_clear, patch.object(
+                playlist_repo.get_songs_in_playlist, "cache_clear"
+            ) as mock_del_songs_clear:
+                self.assertTrue(playlist_repo.delete_playlist(pid))
+            mock_del_pl_clear.assert_called_once()
+            mock_del_songs_clear.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

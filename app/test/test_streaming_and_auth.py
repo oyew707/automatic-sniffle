@@ -191,7 +191,7 @@ class TestStreamingAndAuth(unittest.TestCase):
         self.assertEqual(parse_byte_range("bytes=-500", 10244), (9744, 10243))
         self.assertEqual(parse_byte_range("bytes=10000-99999", 10244), (10000, 10243))
 
-        for bad in ("items=0-5", "bytes=-", "bytes=500-100", "bytes=10244-", "bytes=abc-def"):
+        for bad in ("items=0-5", "bytes=-", "bytes=500-100", "bytes=10244-", "bytes=abc-def", "bytes=²-5", "bytes=0-²"):
             with self.assertRaises(ValueError):
                 parse_byte_range(bad, 10244)
 
@@ -215,6 +215,18 @@ class TestStreamingAndAuth(unittest.TestCase):
             self.assertEqual(fetched, (b"png-bytes", "image/png"))
             self.assertTrue(delete_object("covers/new.png"))
             self.assertIsNone(get_object_bytes("covers/new.png"))
+
+        # Verify get_song_audio_file closes S3 response Body even on read error
+        fake_body = MagicMock()
+        fake_body.read.side_effect = RuntimeError("stream interrupted")
+        fake_s3 = MagicMock()
+        fake_s3.get_object.return_value = {"Body": fake_body}
+        with patch.object(storage, "get_s3_client", return_value=fake_s3), patch.object(
+            storage, "get_song", return_value=song
+        ):
+            with self.assertRaises(RuntimeError):
+                get_song_audio_file(sid)
+        fake_body.close.assert_called_once()
 
     def test_cover_endpoint_serves_internal_s3_cover(self):
         from app.db.repository import storage
@@ -293,10 +305,14 @@ class TestStreamingAndAuth(unittest.TestCase):
         def admin_only(user_id: str = Depends(security.require_admin)):
             return {"admin_id": user_id}
 
+        @test_app.get("/api/stream/test-song")
+        def stream_only(user_id: str = Depends(security.require_auth)):
+            return {"user_id": user_id}
+
         fake_clerk = MagicMock()
-        fake_clerk.authenticate_request.return_value = SimpleNamespace(
-            is_signed_in=True,
-            payload={"sub": "user_2abc"},
+        fake_clerk.authenticate_request.side_effect = lambda req, _opts: SimpleNamespace(
+            is_signed_in=(req.headers.get("Authorization") == "Bearer jwt-token-123" or req.headers.get("Authorization") == "Bearer jwt-abc" or req.headers.get("Authorization") == "Bearer t1"),
+            payload={"sub": "user_2abc"} if (req.headers.get("Authorization") or "").startswith("Bearer ") else None,
         )
         fake_clerk.users.get_user.return_value = SimpleNamespace(
             first_name="Ada",
@@ -309,17 +325,23 @@ class TestStreamingAndAuth(unittest.TestCase):
         with patch.object(security, "clerk_client", fake_clerk), patch.dict(
             os.environ, {"ADMIN_USER_IDS": ""}, clear=False
         ):
-            # Query-param token fallback forwarded as synthetic Bearer header
-            r1 = client.get("/_admin?token=jwt-token-123")
-            r2 = client.get("/_admin?token=jwt-token-123")
+            # Query-param token fallback forwarded ONLY on /api/stream/*
+            r1 = client.get("/api/stream/test-song?token=jwt-token-123")
+            r2 = client.get("/api/stream/test-song?token=jwt-token-123")
+            r_non_stream = client.get("/_admin?token=jwt-token-123")
 
         self.assertEqual(r1.status_code, 200)
         self.assertEqual(r2.status_code, 200)
-        self.assertEqual(r1.json(), {"admin_id": "user_2abc"})
+        self.assertEqual(r1.json(), {"user_id": "user_2abc"})
+        self.assertEqual(r_non_stream.status_code, 401)
         # Second request hit the 5-minute TTL cache for Clerk users.get_user
         self.assertEqual(fake_clerk.users.get_user.call_count, 1)
         forwarded_req = fake_clerk.authenticate_request.call_args_list[0].args[0]
         self.assertEqual(forwarded_req.headers.get("Authorization"), "Bearer jwt-token-123")
+        self.assertEqual(forwarded_req.url.path, "/api/stream/test-song")
+        self.assertEqual(forwarded_req.method, "GET")
+        non_stream_req = fake_clerk.authenticate_request.call_args_list[2].args[0]
+        self.assertIsNone(non_stream_req.headers.get("Authorization"))
 
         # Verify ADMIN_USER_IDS env var grants admin dynamically even without metadata/payload role
         security.clear_user_cache()
@@ -345,6 +367,7 @@ class TestStreamingAndAuth(unittest.TestCase):
         self.assertEqual(r_forbidden.status_code, 403)
 
         # Verify guest receives 401 on both
+        fake_clerk.authenticate_request.side_effect = None
         fake_clerk.authenticate_request.return_value = SimpleNamespace(is_signed_in=False, payload=None)
         with patch.object(security, "clerk_client", fake_clerk):
             self.assertEqual(client.get("/_auth").status_code, 401)
@@ -473,6 +496,57 @@ class TestStreamingAndAuth(unittest.TestCase):
                 self.assertEqual(health.json(), {"status": "ok"})
             mock_ensure.assert_called_once()
             mock_close.assert_called_once()
+
+    def test_artist_and_playlist_song_endpoints_rewrite_cover_and_normalize_lyrics(self):
+        from app.db.schema import Song, SongMetadata
+        from app.server.router import artists as artists_router
+        from app.server.router import playlists as playlists_router
+
+        sid = uuid4()
+        aid = uuid4()
+        pid = uuid4()
+        song = Song(
+            song_id=sid,
+            title="River Mist",
+            artist_ids=[aid],
+            meta=SongMetadata(
+                duration=120,
+                cover_art=f"s3://covers/{sid}.png",
+                lyrics={
+                    "text": "misty river",
+                    "timestamped": [{"start": 1.5, "end": 3.0, "text": "misty river"}],
+                },
+            ),
+        )
+        client = self._build_client(signed_in=False)
+
+        with patch.object(artists_router, "get_songs_by_artist", return_value=[song]):
+            artist_resp = client.get(f"/api/artist/{aid}")
+        self.assertEqual(artist_resp.status_code, 200)
+        artist_song = artist_resp.json()[0]
+        self.assertEqual(artist_song["meta"]["cover_art"], f"/api/songs/{sid}/cover")
+        self.assertEqual(
+            artist_song["meta"]["lyrics"],
+            {
+                "text": "misty river",
+                "chunks": [{"time": 1.5, "start": 1.5, "end": 3.0, "text": "misty river"}],
+            },
+        )
+
+        with patch.object(playlists_router, "get_songs_in_playlist", return_value=[song]):
+            playlist_resp = client.get(f"/api/playlist/{pid}")
+        self.assertEqual(playlist_resp.status_code, 200)
+        playlist_song = playlist_resp.json()[0]
+        self.assertEqual(playlist_song["meta"]["cover_art"], f"/api/songs/{sid}/cover")
+        self.assertEqual(
+            playlist_song["meta"]["lyrics"],
+            {
+                "text": "misty river",
+                "chunks": [{"time": 1.5, "start": 1.5, "end": 3.0, "text": "misty river"}],
+            },
+        )
+        # Ensure original Song model wasn't mutated in place
+        self.assertEqual(song.meta.cover_art, f"s3://covers/{sid}.png")
 
 
 if __name__ == "__main__":
