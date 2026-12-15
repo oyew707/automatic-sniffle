@@ -73,6 +73,14 @@ describe('Mobile API Client (Mock + Live Parity)', () => {
 
     const after = await fetchGeneratedFeed();
     expect(after.jobs.length).toBe(initialJobs + 1);
+    expect(after.limit).toBe(20);
+    expect(after.remaining).toBe(16);
+
+    // Enqueue remaining 16 jobs -> reaches 20/20 cap, next request throws
+    for (let i = 0; i < 16; i += 1) {
+      await requestSongGeneration({ mood: `mood-${i}` });
+    }
+    await expect(requestSongGeneration({ mood: 'one-too-many' })).rejects.toThrow(/20\/20/);
   });
 
   test('live mode calls FastAPI endpoints with Bearer token', async () => {

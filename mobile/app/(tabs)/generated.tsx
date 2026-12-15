@@ -32,6 +32,7 @@ export default function GeneratedScreen() {
 
   const [songs, setSongs] = useState<Song[]>([]);
   const [jobs, setJobs] = useState<GeneratedJob[]>([]);
+  const [quota, setQuota] = useState<{ limit: number; remaining: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +42,9 @@ export default function GeneratedScreen() {
       const feed = await fetchGeneratedFeed(authToken);
       setSongs(feed.songs ?? []);
       setJobs(feed.jobs ?? []);
+      if (typeof feed.limit === 'number' && typeof feed.remaining === 'number') {
+        setQuota({ limit: feed.limit, remaining: feed.remaining });
+      }
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load generated tracks.');
@@ -87,7 +91,14 @@ export default function GeneratedScreen() {
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
       }
     >
-      <Text style={styles.pageTitle}>Generated</Text>
+      <View style={styles.headerRow}>
+        <Text style={styles.pageTitle}>Generated</Text>
+        {quota && (
+          <Text style={styles.quotaText}>
+            {quota.limit - quota.remaining} / {quota.limit}
+          </Text>
+        )}
+      </View>
 
       {loading ? (
         <View style={styles.skeletonGroup}>
@@ -213,11 +224,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     gap: spacing.xl,
   },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
   pageTitle: {
     color: colors.text,
     fontSize: 28,
     fontWeight: '700',
     letterSpacing: -0.5,
+  },
+  quotaText: {
+    color: colors.textMuted,
+    fontSize: 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   section: {
     gap: spacing.md,

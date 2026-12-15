@@ -249,6 +249,7 @@ function GeneratedSongsPanel() {
   const { setActiveView } = usePlayerStore();
   const [songs, setSongs] = useState<Song[]>([]);
   const [jobs, setJobs] = useState<GeneratedJob[]>([]);
+  const [quota, setQuota] = useState<{ limit: number; remaining: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -263,6 +264,9 @@ function GeneratedSongsPanel() {
       const feed = await getGeneratedFeed(token);
       setSongs(feed.songs ?? []);
       setJobs(feed.jobs ?? []);
+      if (typeof feed.limit === 'number' && typeof feed.remaining === 'number') {
+        setQuota({ limit: feed.limit, remaining: feed.remaining });
+      }
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load generated tracks.');
@@ -330,6 +334,11 @@ function GeneratedSongsPanel() {
 
   return (
     <div className="lib-panel gen-panel">
+      {quota && (
+        <p className="admin-header__summary">
+          {quota.limit - quota.remaining} / {quota.limit} generated tracks used
+        </p>
+      )}
       {jobs.length > 0 && (
         <section className="gen-section">
           <h2 className="gen-section__title">Active Queue</h2>

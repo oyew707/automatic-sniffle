@@ -145,6 +145,8 @@ class GeneratedFeedResponse(BaseModel):
 
     songs: list[dict[str, Any]]
     jobs: list[GeneratedJobEntry]
+    limit: int = 20
+    remaining: int = 20
 
 
 class AdminUpdateSongRequest(BaseModel):

@@ -55,6 +55,17 @@ async function getJSON<T>(path: string, authtoken?: string): Promise<T> {
         { method: 'GET', headers: authtoken ? { 'Authorization': `Bearer ${authtoken}` } : undefined }
     );
     if (!response.ok) {
+        try {
+            const errBody = await response.json() as { detail?: string };
+            if (errBody && typeof errBody.detail === 'string' && errBody.detail.trim()) {
+                throw new Error(errBody.detail);
+            }
+        } catch (parseErr) {
+            if (parseErr instanceof Error && !parseErr.message.startsWith('Request to ')) {
+                // Re-throw extracted FastAPI detail message
+                if (response.status === 429) throw parseErr;
+            }
+        }
         throw new Error(`Request to ${path} failed: ${response.status} ${response.statusText}`);
     }
     const data = response.json();
@@ -88,6 +99,17 @@ async function mutateJSON<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', 
         body: body ? JSON.stringify(body) : undefined,
     });
     if (!response.ok) {
+        try {
+            const errBody = await response.json() as { detail?: string };
+            if (errBody && typeof errBody.detail === 'string' && errBody.detail.trim()) {
+                throw new Error(errBody.detail);
+            }
+        } catch (parseErr) {
+            if (parseErr instanceof Error && !parseErr.message.startsWith('Request to ')) {
+                // Re-throw extracted FastAPI detail message
+                if (response.status === 429) throw parseErr;
+            }
+        }
         throw new Error(`Request to ${path} failed: ${response.status} ${response.statusText}`);
     }
     const data = response.json();
@@ -110,6 +132,17 @@ async function mutateFormData<T>(path: string, formData: FormData, authtoken?: s
         body: formData,
     });
     if (!response.ok) {
+        try {
+            const errBody = await response.json() as { detail?: string };
+            if (errBody && typeof errBody.detail === 'string' && errBody.detail.trim()) {
+                throw new Error(errBody.detail);
+            }
+        } catch (parseErr) {
+            if (parseErr instanceof Error && !parseErr.message.startsWith('Request to ')) {
+                // Re-throw extracted FastAPI detail message
+                if (response.status === 429) throw parseErr;
+            }
+        }
         throw new Error(`Request to ${path} failed: ${response.status} ${response.statusText}`);
     }
     return response.json() as Promise<T>;

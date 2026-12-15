@@ -216,14 +216,33 @@ export function getMockSongs(): Song[] {
   return MOCK_SONGS;
 }
 
+export const MAX_GENERATED_SONGS_PER_USER = 20;
+
 export function getMockGeneratedFeed(): GeneratedFeedResponse {
+  const songs = MOCK_SONGS.filter((s) => s.ai_generated);
+  const activeCount = mockJobs.filter(
+    (j) => j.status === 'pending' || j.status === 'processing',
+  ).length;
   return {
-    songs: MOCK_SONGS.filter((s) => s.ai_generated),
+    songs,
     jobs: [...mockJobs],
+    limit: MAX_GENERATED_SONGS_PER_USER,
+    remaining: Math.max(0, MAX_GENERATED_SONGS_PER_USER - (songs.length + activeCount)),
   };
 }
 
 export function enqueueMockGeneration(payload: GenerateSongPayload): GenerateSongResponse {
+  const completedCount = MOCK_SONGS.filter((s) => s.ai_generated).length;
+  const activeCount = mockJobs.filter(
+    (j) => j.status === 'pending' || j.status === 'processing',
+  ).length;
+  const used = completedCount + activeCount;
+  if (used >= MAX_GENERATED_SONGS_PER_USER) {
+    throw new Error(
+      `Generation limit reached (${used}/${MAX_GENERATED_SONGS_PER_USER} tracks). You can have up to 20 AI-generated tracks per account.`,
+    );
+  }
+
   jobCounter += 1;
   const job: GeneratedJob = {
     job_id: `job-mobile-00${jobCounter}`,

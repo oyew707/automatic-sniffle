@@ -333,6 +333,42 @@ def _format_generated_song(row: dict[str, Any]) -> dict[str, Any]:
     return serialize_song_for_response(row)
 
 
+DEFAULT_MAX_GENERATED_SONGS_PER_USER = 20
+_ACTIVE_GEN_STATUSES = {"pending", "processing"}
+
+
+def _max_generated_songs_per_user() -> int:
+    """Return the per-user cap on AI-generated tracks (env MAX_GENERATED_SONGS_PER_USER)."""
+    raw = os.getenv("MAX_GENERATED_SONGS_PER_USER", str(DEFAULT_MAX_GENERATED_SONGS_PER_USER))
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return DEFAULT_MAX_GENERATED_SONGS_PER_USER
+
+
+def _count_active_jobs(jobs: list[Any]) -> int:
+    """Count pending/processing generation jobs (failed jobs do not consume quota)."""
+    count = 0
+    for job in jobs:
+        raw_status = job.get("status") if isinstance(job, dict) else getattr(job, "status", None)
+        status_val = raw_status.value if hasattr(raw_status, "value") else raw_status
+        if str(status_val or "").lower() in _ACTIVE_GEN_STATUSES:
+            count += 1
+    return count
+
+
+def _user_generation_usage(user_id: str) -> tuple[int, int]:
+    """Return (used, limit) across completed generated tracks and active queued jobs."""
+    limit = _max_generated_songs_per_user()
+    songs = get_generated_songs_for_user(user_id) or []
+    try:
+        jobs = list_user_generation_jobs(user_id) or []
+    except Exception as exc:
+        logger.warning(f"Unable to load generation jobs for quota check ({user_id}): {exc}")
+        jobs = []
+    return len(songs) + _count_active_jobs(jobs), limit
+
+
 @router.post(
     "/api/songs/generate",
     status_code=status.HTTP_202_ACCEPTED,
@@ -343,6 +379,23 @@ def generate_song(
     user_id: str = Depends(require_auth),
 ):
     """Enqueue an on-demand AI song generation job for the signed-in user."""
+    try:
+        used, limit = _user_generation_usage(user_id)
+    except Exception as exc:
+        logger.warning(f"Skipping generation cap lookup due to DB error for {user_id}: {exc}")
+        used, limit = 0, _max_generated_songs_per_user()
+
+    if used >= limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"Generation limit reached ({used}/{limit} tracks). "
+                "You can have up to 20 AI-generated tracks per account."
+                if limit == DEFAULT_MAX_GENERATED_SONGS_PER_USER
+                else f"Generation limit reached ({used}/{limit} tracks)."
+            ),
+        )
+
     try:
         result = enqueue_song_generation(
             user_id=user_id,
@@ -403,4 +456,11 @@ def get_generated_songs(user_id: str = Depends(require_auth)):
         logger.warning(f"Unable to load generation jobs for user {user_id}: {exc}")
         jobs = []
 
-    return GeneratedFeedResponse(songs=songs, jobs=jobs)
+    limit = _max_generated_songs_per_user()
+    used = len(songs) + _count_active_jobs(jobs)
+    return GeneratedFeedResponse(
+        songs=songs,
+        jobs=jobs,
+        limit=limit,
+        remaining=max(0, limit - used),
+    )

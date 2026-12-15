@@ -67,6 +67,16 @@ async function fetchJSON<T>(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
+    try {
+      const errBody = (await response.json()) as { detail?: string };
+      if (errBody && typeof errBody.detail === 'string' && errBody.detail.trim()) {
+        throw new Error(errBody.detail);
+      }
+    } catch (parseErr) {
+      if (parseErr instanceof Error && response.status === 429) {
+        throw parseErr;
+      }
+    }
     throw new Error(`Request to ${path} failed (${response.status} ${response.statusText})`);
   }
   return response.json() as Promise<T>;

@@ -236,6 +236,85 @@ class TestGenerateEndpoints(unittest.TestCase):
         self.assertEqual(gen_resp.status_code, 202)
         self.assertEqual(gen_resp.json()["status"], "pending")
 
+    def test_generate_enforces_20_track_cap_including_active_jobs_and_excludes_failed(self):
+        from app.server.router import songs as songs_router
+
+        # 20 completed songs -> 429
+        twenty_songs = [{"song_id": str(uuid4()), "title": f"Track {i}"} for i in range(20)]
+        with patch.object(
+            songs_router, "get_generated_songs_for_user", return_value=twenty_songs
+        ), patch.object(
+            songs_router, "list_user_generation_jobs", return_value=[]
+        ), patch.object(
+            songs_router, "enqueue_song_generation"
+        ) as mock_enq:
+            resp_full = self._client().post("/api/songs/generate", json={"mood": "midnight rain"})
+
+        self.assertEqual(resp_full.status_code, 429)
+        self.assertIn("20/20", resp_full.json()["detail"])
+        mock_enq.assert_not_called()
+
+        # 18 completed + 2 active (pending/processing) -> 429
+        eighteen_songs = [{"song_id": str(uuid4()), "title": f"Track {i}"} for i in range(18)]
+        two_active = [
+            {"job_id": str(uuid4()), "status": "pending", "mood": "a"},
+            {"job_id": str(uuid4()), "status": "processing", "mood": "b"},
+        ]
+        with patch.object(
+            songs_router, "get_generated_songs_for_user", return_value=eighteen_songs
+        ), patch.object(
+            songs_router, "list_user_generation_jobs", return_value=two_active
+        ), patch.object(
+            songs_router, "enqueue_song_generation"
+        ) as mock_enq_active:
+            resp_active_full = self._client().post("/api/songs/generate", json={"mood": "warm tape"})
+
+        self.assertEqual(resp_active_full.status_code, 429)
+        mock_enq_active.assert_not_called()
+
+        # 19 completed + 3 failed jobs -> allowed (failed jobs do not consume quota)
+        nineteen_songs = [{"song_id": str(uuid4()), "title": f"Track {i}"} for i in range(19)]
+        failed_jobs = [
+            {"job_id": str(uuid4()), "status": "failed", "mood": f"err-{i}"} for i in range(3)
+        ]
+        fake_res = MagicMock(
+            job=MagicMock(job_id=uuid4(), status="pending", created_at=datetime.now(timezone.utc)),
+            created=True,
+        )
+        with patch.object(
+            songs_router, "get_generated_songs_for_user", return_value=nineteen_songs
+        ), patch.object(
+            songs_router, "list_user_generation_jobs", return_value=failed_jobs
+        ), patch.object(
+            songs_router, "enqueue_song_generation", return_value=fake_res
+        ):
+            resp_ok = self._client().post("/api/songs/generate", json={"mood": "cozy synth"})
+
+        self.assertEqual(resp_ok.status_code, 202)
+
+    def test_get_generated_reports_limit_and_remaining(self):
+        from app.server.router import songs as songs_router
+
+        fake_songs = [
+            {"song_id": str(uuid4()), "title": f"AI {i}", "meta": {"duration": 45}}
+            for i in range(3)
+        ]
+        fake_jobs = [
+            {"job_id": str(uuid4()), "status": "pending", "mood": "m1"},
+            {"job_id": str(uuid4()), "status": "failed", "mood": "m2"},
+        ]
+        with patch.object(
+            songs_router, "get_generated_songs_for_user", return_value=fake_songs
+        ), patch.object(
+            songs_router, "list_user_generation_jobs", return_value=fake_jobs
+        ):
+            resp = self._client().get("/api/songs/generated")
+
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertEqual(body["limit"], 20)
+        self.assertEqual(body["remaining"], 16)
+
 
 if __name__ == "__main__":
     unittest.main()

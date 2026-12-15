@@ -326,7 +326,20 @@ export function mockGetAdminSongs(): AdminSongRecord[] {
   }));
 }
 
+export const MAX_GENERATED_SONGS_PER_USER = 20;
+
 export function mockGenerateSong(payload: GenerateSongPayload): GenerateSongResponse {
+  const completedCount = catalogState.filter((s) => s.ai_generated).length;
+  const activeCount = generatedJobsState.filter(
+    (j) => j.status === 'pending' || j.status === 'processing',
+  ).length;
+  const used = completedCount + activeCount;
+  if (used >= MAX_GENERATED_SONGS_PER_USER) {
+    throw new Error(
+      `Generation limit reached (${used}/${MAX_GENERATED_SONGS_PER_USER} tracks). You can have up to 20 AI-generated tracks per account.`,
+    );
+  }
+
   idCounter += 1;
   const job: GeneratedJob = {
     job_id: `job-mock-${idCounter}`,
@@ -347,9 +360,15 @@ export function mockGenerateSong(payload: GenerateSongPayload): GenerateSongResp
 }
 
 export function mockGetGeneratedFeed(): GeneratedFeedResponse {
+  const songs = catalogState.filter((s) => s.ai_generated).map(toSong);
+  const activeCount = generatedJobsState.filter(
+    (j) => j.status === 'pending' || j.status === 'processing',
+  ).length;
   return {
-    songs: catalogState.filter((s) => s.ai_generated).map(toSong),
+    songs,
     jobs: [...generatedJobsState],
+    limit: MAX_GENERATED_SONGS_PER_USER,
+    remaining: Math.max(0, MAX_GENERATED_SONGS_PER_USER - (songs.length + activeCount)),
   };
 }
 

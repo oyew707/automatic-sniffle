@@ -114,6 +114,8 @@ export interface GeneratedJob {
 export interface GeneratedFeedResponse {
   songs: Song[];
   jobs: GeneratedJob[];
+  limit?: number;
+  remaining?: number;
 }
 
 export interface GenerateSongPayload {
