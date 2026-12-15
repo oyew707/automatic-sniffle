@@ -14,13 +14,16 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Heart,
-    ListMusic, ChevronDown, Mic2,
+    ListMusic, ChevronDown, Mic2, Sparkles,
 } from 'lucide-react';
 import AudioPlayer from 'react-h5-audio-player';
 import 'react-h5-audio-player/lib/styles.css';
 import { usePlayerStore } from '../store/playerStore';
 import { getLyrics, getSongMetadata, streamUrl } from '../api';
+import { USE_MOCK_DATA } from '../env';
+import { isAiGeneratedSong } from '../types';
 import type { LyricLine, SongMetadata } from '../types';
+import { useTrackPreload } from '../hooks/useTrackPreload';
 import { parseBlob } from 'music-metadata';
 
 // Constants
@@ -35,27 +38,27 @@ import { parseBlob } from 'music-metadata';
  */
 export function FullscreenPlayer() {
     const {
-        currentTrack, playerOpen, setPlayerOpen, setQueueOpen,
+        currentTrack, queue, playerOpen, setPlayerOpen, setQueueOpen,
         playNext, playPrevious, toggleLike, isLiked,
-        isPlaying, setIsPlaying, lyricsVisible, setLyricsVisible,
+        isPlaying, setIsPlaying, lyricsVisible, setLyricsVisible, setActivePage,
     } = usePlayerStore();
 
     const [metadata, setMetadata] = useState<SongMetadata | null>(null);
     const [coverUrl, setCoverUrl] = useState<string | null>(null);
     const [lyrics, setLyrics] = useState<LyricLine[]>([]);
     const [currentTime, setCurrentTime] = useState(0);
+    const [authToken, setAuthToken] = useState<string | null>(null);
     const coverUrlRef = useRef<string | null>(null);
     const audioRef = useRef<AudioPlayer>(null);
 
     const { getToken } = useAuth();
 
-    // ── Load metadata + cover + lyrics when track changes ──────────────────────
+    // ── Load metadata + cover + lyrics + auth token when track changes ─────────
     useEffect(() => {
         if (!currentTrack) return;
         let cancelled = false;
 
-        // setMetadata(null); 
-        // setLyrics([]);
+        setCurrentTime(0);
 
         // Revoke previous blob URL
         if (coverUrlRef.current) {
@@ -70,10 +73,12 @@ export function FullscreenPlayer() {
             if (meta.cover_art) setCoverUrl(meta.cover_art);
         }).catch(console.error);
 
-        // Embedded cover fallback
+        // Resolve Clerk token for authenticated audio streaming + embedded cover fallback
         getToken().then((t) => {
-            const tokenVal = t;
-            fetch(streamUrl(currentTrack.song_id), t ? { headers: { 'Authorization': `Bearer ${tokenVal}` } } : undefined)
+            if (cancelled) return;
+            setAuthToken(t ?? null);
+            if (USE_MOCK_DATA) return;
+            fetch(streamUrl(currentTrack.song_id), t ? { headers: { 'Authorization': `Bearer ${t}` } } : undefined)
                 .then((r) => r.blob())
                 .then((b) => parseBlob(b))
                 .then((parsed) => {
@@ -96,6 +101,15 @@ export function FullscreenPlayer() {
 
         return () => { cancelled = true; };
     }, [currentTrack, getToken]);
+
+    const duration = metadata?.duration ?? currentTrack?.meta?.duration ?? 0;
+    const shouldPreloadNext = Boolean(
+        currentTrack &&
+        queue[0] &&
+        isPlaying &&
+        ((duration > 0 && duration <= 45) || (duration > 45 && duration - currentTime <= 15)),
+    );
+    useTrackPreload(queue[0], authToken, shouldPreloadNext);
 
     useEffect(() => () => {
         if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
@@ -157,17 +171,44 @@ export function FullscreenPlayer() {
                             <div className="fp-meta">
                                 <div className="fp-meta__row">
                                     <div>
-                                        <h2 className="fp-meta__title">{currentTrack.title}</h2>
-                                        <p className="fp-meta__artist">{currentTrack.artist_names?.join(', ')}</p>
+                                        <div className="fp-meta__title-row">
+                                            <h2 className="fp-meta__title">{currentTrack.title}</h2>
+                                            {isAiGeneratedSong(currentTrack) && (
+                                                <span className="ai-badge" aria-label="AI Generated track">
+                                                    <Sparkles size={12} aria-hidden="true" />
+                                                    AI Generated
+                                                </span>
+                                            )}
+                                        </div>
+                                        {currentTrack.artist_ids?.[0] && currentTrack.artist_names?.[0] ? (
+                                            <button
+                                                type="button"
+                                                className="fp-meta__artist-btn"
+                                                onClick={() => {
+                                                    setPlayerOpen(false);
+                                                    setActivePage({ kind: 'artist', id: currentTrack.artist_ids![0] });
+                                                }}
+                                            >
+                                                {currentTrack.artist_names.join(', ')}
+                                            </button>
+                                        ) : (
+                                            <p className="fp-meta__artist">{currentTrack.artist_names?.join(', ')}</p>
+                                        )}
                                     </div>
                                     <motion.button
                                         className={`fp-like-btn ${isLiked(currentTrack.song_id) ? 'fp-like-btn--active' : ''}`}
                                         onClick={() => toggleLike(currentTrack.song_id)}
                                         whileTap={{ scale: 0.8 }}
+                                        aria-label={isLiked(currentTrack.song_id) ? 'Unlike track' : 'Like track'}
                                     >
                                         <Heart size={22} fill={isLiked(currentTrack.song_id) ? 'currentColor' : 'none'} />
                                     </motion.button>
                                 </div>
+                                {(metadata?.generation_mood || currentTrack.meta?.generation_mood) && (
+                                    <p className="fp-meta__prompt">
+                                        Prompt: {metadata?.generation_mood ?? currentTrack.meta?.generation_mood}
+                                    </p>
+                                )}
                                 {metadata?.description && (
                                     <p className="fp-meta__desc">{metadata.description}</p>
                                 )}
@@ -181,7 +222,7 @@ export function FullscreenPlayer() {
                             {/* Audio controls */}
                             <AudioPlayer
                                 ref={audioRef}
-                                src={streamUrl(currentTrack.song_id)}
+                                src={streamUrl(currentTrack.song_id, authToken)}
                                 autoPlay
                                 autoPlayAfterSrcChange
                                 showSkipControls

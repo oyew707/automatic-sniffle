@@ -9,9 +9,10 @@
 
 // Imports
 import { motion } from 'framer-motion';
-import { Heart } from 'lucide-react';
+import { Heart, Sparkles } from 'lucide-react';
 import { usePlayerStore } from '../store/playerStore';
 import type { PlaySource } from '../store/playerStore';
+import { isAiGeneratedSong } from '../types';
 import type { Song } from '../types';
 
 // Constants
@@ -60,8 +61,20 @@ export function SongRow({ song, index, source, allSongs }: SongRowProps) {
         : <div className="song-row__thumb song-row__thumb--placeholder">♪</div>
       }
       <div className="song-row__center">
-        <span className="song-row__title">{song.title}</span>
-        <span className="song-row__artist">{song.artist_names?.join(', ')}</span>
+        <span className="song-row__title-row">
+          <span className="song-row__title">{song.title}</span>
+          {isAiGeneratedSong(song) && (
+            <span className="ai-badge ai-badge--compact" aria-label="AI Generated">
+              <Sparkles size={11} aria-hidden="true" />
+              AI
+            </span>
+          )}
+        </span>
+        <span className="song-row__artist">
+          {song.meta?.generation_mood
+            ? `${song.artist_names?.join(', ') || 'Sniffle AI'} · ${song.meta.generation_mood}`
+            : song.artist_names?.join(', ')}
+        </span>
       </div>
       <motion.button
         className={`song-row__like ${liked ? 'song-row__like--active' : ''}`}
