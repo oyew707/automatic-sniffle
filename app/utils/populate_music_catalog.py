@@ -28,7 +28,8 @@ from app.db.repository.artist_repo import (
     insert_artist,
 )
 from app.db.repository.song_repo import insert_song
-from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed
+from app.db.schema import Artist, Playlist, Song, SongMetadata, Embed, normalize_lyrics
+from app.queue.sniffle_tasks import enqueue_missing_tasks_for_song
 from .logger import get_logger
 
 # Constants
@@ -171,23 +172,33 @@ def get_or_create_song(res_metadata, artist_ids, album_id, embedding=None):
        song - Song object from the database (Song)
     -------------------------------------------------------
     """
+    release_date_val = res_metadata["release_date"]
+    if isinstance(release_date_val, str):
+        release_date_str = release_date_val
+    elif hasattr(release_date_val, "date"):
+        release_date_str = release_date_val.date().strftime('%Y-%m-%d')
+    else:
+        release_date_str = release_date_val.strftime('%Y-%m-%d')
+
     song_metadata = SongMetadata(
         duration=res_metadata["duration"],
-        release_date=(
-            res_metadata["release_date"].date().strftime('%Y-%m-%d')
-            if hasattr(res_metadata["release_date"], "date")
-            else res_metadata["release_date"].strftime('%Y-%m-%d')
-        ),
+        release_date=release_date_str,
         explicit=res_metadata["explicit"],
         bpm=res_metadata["bpm"],
         key=res_metadata["key"],
         sampling_rate=res_metadata["sampling_rate"],
-        album=str(album_id),
+        album=str(album_id) if album_id is not None else None,
         genres=res_metadata.get("genres"),
         cover_art=res_metadata.get("cover_art"),
         lyrics=res_metadata.get("lyrics"),
         description=res_metadata.get("description"),
         object_file=res_metadata.get("object_file"),
+    )
+
+    normalized_embedding = (
+        embedding.tolist()
+        if hasattr(embedding, "tolist")
+        else (list(embedding) if embedding is not None else None)
     )
 
     song = insert_song(
@@ -197,7 +208,7 @@ def get_or_create_song(res_metadata, artist_ids, album_id, embedding=None):
             artist_ids=artist_ids,
             meta=song_metadata,
         ),
-        audio_embedding=embedding if embedding is not None else [0]*1024,
+        audio_embedding=normalized_embedding,
     )
     return song
 
@@ -226,21 +237,31 @@ def populate_music_catalog():
     # Get the corresponding pairs of audio files and metadata files
     pairs = discover_audio_files(folder_path, audio_type)
 
-    # Predict genres and lyrics for the audio files
+    # Predict genres, lyrics, and embeddings independently so one failure never skips others
+    audio_paths = [os.path.join(folder_path, pair[0]) for pair in pairs]
     genres, lyrics, audio_embeddings = None, None, None
-    try:
-        genres = get_genre([os.path.join(folder_path, pair[0]) for pair in pairs])
-        logger.info(f"Genres generated for audio files")
-        lyrics = get_lyrics([os.path.join(folder_path, pair[0]) for pair in pairs])
-        logger.info(f"Lyrics generated for audio files")
-        audio_embeddings = get_audio_embedding([os.path.join(folder_path, pair[0]) for pair in pairs])
-        logger.info(f"Audio embeddings generated for audio files")
-    except RuntimeError as e:
-        logger.error(f"Error occurred while generating genres or lyrics: {e}")
-    finally:
-        genres = genres if genres else [None] * len(pairs)
-        lyrics = lyrics if lyrics else ([""] * len(pairs), [{}] * len(pairs))
-        audio_embeddings = audio_embeddings if audio_embeddings else [None] * len(pairs)
+    if audio_paths:
+        try:
+            genres = get_genre(audio_paths)
+            logger.info("Genres generated for audio files")
+        except Exception as e:
+            logger.error(f"Error occurred while generating genres: {e}")
+
+        try:
+            lyrics = get_lyrics(audio_paths)
+            logger.info("Lyrics generated for audio files")
+        except Exception as e:
+            logger.error(f"Error occurred while generating lyrics: {e}")
+
+        try:
+            audio_embeddings = get_audio_embedding(audio_paths)
+            logger.info("Audio embeddings generated for audio files")
+        except Exception as e:
+            logger.error(f"Error occurred while generating audio embeddings: {e}")
+
+    genres = genres if genres is not None else [None] * len(pairs)
+    lyrics = lyrics if lyrics is not None else ([""] * len(pairs), [[] for _ in pairs])
+    audio_embeddings = audio_embeddings if audio_embeddings is not None else [None] * len(pairs)
 
     audio_files, metadata_files = zip(*pairs) if pairs else ([], [])
     its = zip(audio_files, metadata_files, genres, lyrics[0], lyrics[1], audio_embeddings)
@@ -249,8 +270,17 @@ def populate_music_catalog():
         logger.debug(f"Processing audio file: {audio_file}, genre: {genre}")
         res_metadata, audio_data = prep_catalog(folder_path, audio_file, metadata_file)
         res_metadata["genres"] = genre
-        res_metadata["lyrics"] = {"text": text_lyric, "timestamped": timestamped_lyric}
-        res_metadata["audio_embedding"] = audio_embedding.tolist() if audio_embedding is not None else None
+        res_metadata["lyrics"] = (
+            normalize_lyrics({"text": text_lyric, "chunks": timestamped_lyric})
+            if (text_lyric or timestamped_lyric)
+            else None
+        )
+        embedding_list = (
+            audio_embedding.tolist()
+            if hasattr(audio_embedding, "tolist")
+            else (list(audio_embedding) if audio_embedding is not None else None)
+        )
+        res_metadata["audio_embedding"] = embedding_list
 
         # Upload the audio file to S3
         s3_client.put_object(
@@ -266,7 +296,24 @@ def populate_music_catalog():
         album = get_or_create_album(res_metadata.get("album"), artist_ids) if res_metadata.get("album") else None
 
         # Create the SongMetadata object and insert the song into the database
-        song = get_or_create_song(res_metadata, artist_ids, album.playlist_id if album else None, audio_embedding)
+        song = get_or_create_song(res_metadata, artist_ids, album.playlist_id if album else None, embedding_list)
+        if song is not None:
+            song_meta = (
+                song.meta
+                if isinstance(getattr(song, "meta", None), (dict, SongMetadata))
+                else res_metadata
+            )
+            try:
+                enqueue_missing_tasks_for_song(
+                    song.song_id,
+                    song_meta,
+                    embedding_list,
+                    is_ai_artist=False,
+                )
+            except Exception as exc:
+                logger.warning(
+                    f"Best-effort missing-task enqueue skipped for song {getattr(song, 'song_id', '?')}: {exc}"
+                )
 
 def convert_duration_to_seconds(duration_str):
     """

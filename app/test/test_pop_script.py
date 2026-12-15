@@ -13,9 +13,12 @@ import boto3
 import unittest
 from unittest.mock import patch, MagicMock
 from datetime import datetime
+from uuid import uuid4
 from moto import mock_aws
+from app.db.schema import Song, SongMetadata
 from app.utils.populate_music_catalog import (
     convert_duration_to_seconds,
+    get_or_create_song,
     populate_music_catalog,
 )
 import torch
@@ -102,6 +105,10 @@ class TestPopulateMusicCatalog(unittest.TestCase):
 
         self.mock_create_song = patch(
             "app.utils.populate_music_catalog.get_or_create_song"
+        ).start()
+
+        self.mock_enqueue_missing = patch(
+            "app.utils.populate_music_catalog.enqueue_missing_tasks_for_song"
         ).start()
 
     def tearDown(self):
@@ -332,6 +339,115 @@ class TestPopulateMusicCatalog(unittest.TestCase):
         self.assertEqual(self.mock_create_artist.call_count, n)
         self.assertEqual(self.mock_create_album.call_count, n)
         self.assertEqual(self.mock_create_song.call_count, n)
+
+    @patch("app.utils.populate_music_catalog.ensure_table_exists")
+    def test_get_or_create_song_passes_none_not_zero_vector(
+        self, mock_ensure_table_exists
+    ):
+        """Verify get_or_create_song never passes dummy [0]*1024 embeddings."""
+        del mock_ensure_table_exists
+        artist_id = uuid4()
+        album_id = uuid4()
+        res_metadata = {
+            "name": "No Embedding Track",
+            "duration": 180,
+            "release_date": datetime(2024, 1, 1),
+            "explicit": False,
+            "bpm": 120,
+            "key": "C",
+            "sampling_rate": 44100,
+            "genres": None,
+            "lyrics": None,
+            "object_file": "track.flac",
+        }
+        with patch(
+            "app.utils.populate_music_catalog.insert_song",
+            side_effect=lambda song, audio_embedding=None: song,
+        ) as mock_insert:
+            get_or_create_song(res_metadata, [artist_id], album_id, embedding=None)
+
+        self.assertIsNone(mock_insert.call_args.kwargs["audio_embedding"])
+
+    @patch("app.utils.populate_music_catalog.ensure_table_exists")
+    def test_populate_music_catalog_partial_model_failure_enqueues_missing_tasks(
+        self, mock_ensure_table_exists
+    ):
+        """Verify one model failing does not skip others and failed enrichments are queued."""
+        del mock_ensure_table_exists
+        self.mock_parse_args.return_value = MagicMock(
+            data_dir="/tmp", audio_type="flac"
+        )
+        self.mock_discover_audio_files.return_value = [
+            ("song_1.flac", "song_1.info.json")
+        ]
+        # Genre model fails with non-RuntimeError while lyrics & embedding succeed
+        self.mock_get_genre.side_effect = ValueError("Genre model unavailable")
+        self.mock_get_lyrics.return_value = (
+            ["Rain falls softly"],
+            [[{"start": 0.0, "end": 2.0, "text": "Rain falls softly"}]],
+        )
+        self.mock_get_audio_embedding.return_value = [
+            torch.tensor([0.25, 0.75])
+        ]
+        self.mock_prep_catalog.return_value = (
+            {
+                "name": "Song 1",
+                "duration": 180,
+                "release_date": datetime(2024, 1, 1),
+                "explicit": False,
+                "bpm": 120,
+                "key": "C",
+                "sampling_rate": 44100,
+                "album": "Album 1",
+                "artists": ["Artist 1"],
+                "object_file": "song_1.flac",
+            },
+            b"fake-audio",
+        )
+        artist_id = uuid4()
+        album_id = uuid4()
+        self.mock_create_artist.return_value = [artist_id]
+        self.mock_create_album.return_value = MagicMock(playlist_id=album_id)
+
+        song_id = uuid4()
+        created_song = Song(
+            song_id=song_id,
+            title="Song 1",
+            artist_ids=[artist_id],
+            meta=SongMetadata(
+                duration=180,
+                release_date="2024-01-01",
+                bpm=120,
+                key="C",
+                sampling_rate=44100,
+                genres=[],
+                lyrics={
+                    "text": "Rain falls softly",
+                    "chunks": [{"time": 0.0, "start": 0.0, "end": 2.0, "text": "Rain falls softly"}],
+                },
+                object_file="song_1.flac",
+            ),
+        )
+        self.mock_create_song.return_value = created_song
+        self.mock_enqueue_missing.return_value = ["get_genre"]
+
+        populate_music_catalog()
+
+        # All 3 models were independently attempted
+        self.mock_get_genre.assert_called_once()
+        self.mock_get_lyrics.assert_called_once()
+        self.mock_get_audio_embedding.assert_called_once()
+        # Missing tasks enqueue called with the song's ID, metadata, and embedding list
+        self.mock_enqueue_missing.assert_called_once()
+        enq_args, enq_kwargs = self.mock_enqueue_missing.call_args
+        self.assertEqual(enq_args[0], song_id)
+        self.assertEqual(enq_args[1], created_song.meta)
+        self.assertEqual(enq_args[2], [0.25, 0.75])
+        self.assertFalse(enq_kwargs.get("is_ai_artist", False))
+
+        # Best-effort: queue errors do not abort catalog population
+        self.mock_enqueue_missing.side_effect = RuntimeError("queue offline")
+        populate_music_catalog()
 
 
 if __name__ == "__main__":
