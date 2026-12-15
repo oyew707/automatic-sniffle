@@ -1,0 +1,53 @@
+/**
+ * -------------------------------------------------------
+ * Native iOS Liquid Glass Tab Bar (UITabBarController via Expo Router NativeTabs)
+ * Automatically inherits iOS 26 Liquid Glass translucent tab bar chrome
+ * -------------------------------------------------------
+ */
+
+import { View, StyleSheet } from 'react-native';
+import { NativeTabs, Icon, Label } from 'expo-router/unstable-native-tabs';
+import { MiniPlayerBar } from '../../src/components/MiniPlayerBar';
+import { colors } from '../../src/theme/tokens';
+
+export default function TabsLayout() {
+  return (
+    <View style={styles.root}>
+      <NativeTabs
+        tintColor={colors.accent}
+        backgroundColor={colors.bg}
+        minimizeBehavior="onScrollDown"
+      >
+        <NativeTabs.Trigger name="index">
+          <Icon sf={{ default: 'house', selected: 'house.fill' }} />
+          <Label>Home</Label>
+        </NativeTabs.Trigger>
+
+        <NativeTabs.Trigger name="explore">
+          <Icon sf={{ default: 'sparkles', selected: 'sparkles' }} />
+          <Label>Explore</Label>
+        </NativeTabs.Trigger>
+
+        <NativeTabs.Trigger name="generated">
+          <Icon sf={{ default: 'waveform', selected: 'waveform' }} />
+          <Label>Generated</Label>
+        </NativeTabs.Trigger>
+
+        <NativeTabs.Trigger name="library">
+          <Icon sf={{ default: 'music.note.list', selected: 'music.note.list' }} />
+          <Label>Library</Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+
+      {/* Floating glass mini-player anchored above the native tab bar */}
+      <MiniPlayerBar />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+});

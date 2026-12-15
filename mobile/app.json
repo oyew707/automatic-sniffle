@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Sniffle",
+    "slug": "sniffle",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "sniffle",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "backgroundColor": "#09090b",
+    "icon": "./assets/automatic_sniffle.png",
+    "splash": {
+      "image": "./assets/automatic_sniffle.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#09090b"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sniffle.music",
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"],
+        "CADisableMinimumFrameDurationOnPhone": true,
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

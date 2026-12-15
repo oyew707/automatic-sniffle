@@ -1,0 +1,89 @@
+/**
+ * -------------------------------------------------------
+ * Root Expo Router Layout
+ * Wraps the app in GestureHandlerRootView, SafeAreaProvider, and optional ClerkProvider
+ * -------------------------------------------------------
+ */
+
+import { useEffect } from 'react';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
+import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
+import { CLERK_PUBLISHABLE_KEY } from '../src/config/env';
+import { tokenCache } from '../src/auth/tokenCache';
+import { useMobilePlayerStore } from '../src/store/playerStore';
+import { colors } from '../src/theme/tokens';
+
+function ClerkTokenSync() {
+  const { getToken, isSignedIn } = useAuth();
+  const setAuthToken = useMobilePlayerStore((s) => s.setAuthToken);
+
+  useEffect(() => {
+    if (!isSignedIn) {
+      setAuthToken(null);
+      return;
+    }
+    let cancelled = false;
+    getToken()
+      .then((t) => {
+        if (!cancelled) setAuthToken(t ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setAuthToken(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn, getToken, setAuthToken]);
+
+  return null;
+}
+
+function AppNavigator() {
+  const reduced = useReducedMotion();
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.bg },
+        animation: reduced ? 'fade' : 'default',
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="player"
+        options={{
+          presentation: 'modal',
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.bg },
+        }}
+      />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  const content = (
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        {CLERK_PUBLISHABLE_KEY ? <ClerkTokenSync /> : null}
+        <AppNavigator />
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+
+  if (CLERK_PUBLISHABLE_KEY) {
+    return (
+      <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY} tokenCache={tokenCache}>
+        {content}
+      </ClerkProvider>
+    );
+  }
+
+  return content;
+}

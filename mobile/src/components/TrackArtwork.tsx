@@ -1,0 +1,56 @@
+import { Image, StyleSheet, View } from 'react-native';
+import { Music } from 'lucide-react-native';
+import { colors, radii } from '../theme/tokens';
+import type { Song } from '../types';
+
+interface TrackArtworkProps {
+  song: Song;
+  size: number;
+  borderRadius?: number;
+}
+
+export function TrackArtwork({ song, size, borderRadius = radii.md }: TrackArtworkProps) {
+  const remoteUri = song.meta?.cover_art;
+
+  if (song.localCover) {
+    return (
+      <Image
+        source={song.localCover}
+        style={{ width: size, height: size, borderRadius, backgroundColor: colors.surface2 }}
+        resizeMode="cover"
+        accessibilityIgnoresInvertColors
+      />
+    );
+  }
+
+  if (remoteUri) {
+    return (
+      <Image
+        source={{ uri: remoteUri }}
+        style={{ width: size, height: size, borderRadius, backgroundColor: colors.surface2 }}
+        resizeMode="cover"
+        accessibilityIgnoresInvertColors
+      />
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.placeholder,
+        { width: size, height: size, borderRadius },
+      ]}
+      accessibilityElementsHidden
+    >
+      <Music size={Math.round(size * 0.4)} color={colors.textMuted} strokeWidth={1.75} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  placeholder: {
+    backgroundColor: colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
