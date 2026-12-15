@@ -1,48 +1,18 @@
+FROM python:3.12-slim
 
-FROM python:latest
-
-# Set WD in container
 WORKDIR /automatic_sniffle
 
-# ARG
-ARG RELDB_USER
-ARG RELDB_PASS
-ARG NOSQLDB_USER
-ARG NOSQLDB_PASS
-ARG PROJECT_NAME
-ARG APP_VERSION
-ARG POSTGRES_DB
-ARG AWS_ACCESS_KEY_ID
-ARG AWS_SECRET_ACCESS_KEY
-ARG AWS_DEFAULT_REGION
-ARG APP_HOST
-ARG CLERK_SECRET_KEY
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 
-# Assign env variables
-ENV RELDB_USER=${RELDB_USER}
-ENV RELDB_PASS=${RELDB_PASS}
-ENV NOSQLDB_USER=${NOSQLDB_USER}
-ENV NOSQLDB_PASS=${NOSQLDB_PASS}
-ENV PROJECT_NAME=${PROJECT_NAME}
-ENV APP_VERSION=${APP_VERSION}
-ENV POSTGRES_DB=${POSTGRES_DB}
-ENV AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-ENV AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-ENV AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
-ENV APP_HOST=${APP_HOST}
-ENV CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
-# Copy requirements file and install dependencies
 COPY ./requirements.txt .
-
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy the entire folder into the contianer
-COPY . .
+COPY ./app ./app
+COPY ./docs ./docs
 
 EXPOSE 5001
 
-# Start the server
 ENTRYPOINT ["fastapi", "run"]
-CMD ["--port", "5001", "--entrypoint", "app.main:app"]
-
-
+CMD ["--host", "0.0.0.0", "--port", "5001", "app/main.py"]

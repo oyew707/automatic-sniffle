@@ -1,26 +1,14 @@
 requests>=2.34.2
 python-dotenv>=1.2.2
 sqlmodel>=0.0.39
-fastapi>=0.139.0
-fastapi[standard]
-psycopg2_binary # psycopg2>=2.9.12 # Postgres
-minio>=7.2.20 # Object store
-pymongo>=4.17.0 # NoSQL Mongodb
-boto3>=1.43.39
-pandas>=3.0.3
-librosa>=0.11.0
-soundfile>=0.14.0
-transformers>=5.13.0 
-torch>=2.12.1
-accelerate>=1.14.0
-torchaudio>=2.11.0
-torchcodec>=0.14.0
-torchvision>=0.27.1
-scikit-learn>=1.9.0
-diskcache>=0.7.0
-nnAudio>=0.3.0
-moto>=5.2.2
-docker>=7.1.0
-mlx-whisper>=0.4.3
-faster-whisper>=0.3.0
-clerk-backend-api
+fastapi[standard]>=0.115.0
+psycopg2-binary>=2.9.9
+psycopg[binary]>=3.2.0
+psycopg-pool>=3.2.0
+boto3>=1.35.0
+numpy>=2.0.0
+mutagen>=1.47.0
+python-multipart>=0.0.12
+clerk-backend-api>=1.0.0
+# Install shared homelab queue client from private repo:
+# pip install "homelab-queue @ git+https://github.com/oyew707/homelab.git#subdirectory=packages/homelab-queue"

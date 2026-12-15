@@ -14,11 +14,23 @@ from app.utils.logger import get_logger
 from fastapi.responses import PlainTextResponse
 
 # Constants
-clerk_client = Clerk(bearer_auth=os.getenv("CLERK_SECRET_KEY"))
 WD = os.getcwd()
 load_dotenv()
 logger = get_logger(__name__, "info")
 router = APIRouter()
+
+
+@router.get("/api/health", status_code=status.HTTP_200_OK)
+def health_check():
+    """
+    -------------------------------------------------------
+    Retrieve service health status.
+    -------------------------------------------------------
+    Returns:
+      status - service health status payload (dict)
+    -------------------------------------------------------
+    """
+    return {"status": "ok"}
 
 @router.get("/", status_code=status.HTTP_200_OK)
 def read_root():

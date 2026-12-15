@@ -21,7 +21,6 @@ from app.db.repository.base_db import (
     upsert_one,
     AccessDeniedError,
     POST_DB,
-    ensure_table_exists,
 )
 from app.db.schema import Playlist, PlaylistSong, Song
 from app.db.conn import get_postgres_conn
@@ -31,8 +30,6 @@ from app.utils.song_ordering import next_position, position_between, InsertionEr
 # Constants
 logger = get_logger(__name__, "info")
 register_uuid()
-ensure_table_exists(Playlist)
-ensure_table_exists(PlaylistSong)
 
 
 @lru_cache(maxsize=512)
@@ -163,57 +160,6 @@ def _upsert_playlist(playlist: Playlist, is_album: bool) -> Optional[Playlist]:
     )
     get_playlist.cache_clear()  # Clear the cache for get_playlist to ensure fresh data is fetched next time
     return Playlist(**row) if row else None
-
-
-def add_song_to_playlist(
-    user_id, user_role, song_id: UUID, playlist_id: UUID, position: Optional[int] = None
-) -> bool:
-    """
-    -------------------------------------------------------
-    Adds a song to a playlist in the database.
-    -------------------------------------------------------
-    Parameters:
-       user_id - The ID of the user adding the song (UUID)
-       user_role - The role of the user adding the song (str)
-       song_id - The ID of the song to add (UUID)
-       playlist_id - The ID of the playlist to add the song to (UUID)
-       position - The position of the song in the playlist (int, optional)
-    Returns:
-         success - True if the song was added successfully, False otherwise (bool)
-
-    -------------------------------------------------------
-    """
-    song_id = normalize_uuid(song_id)
-    playlist_id = normalize_uuid(playlist_id)
-    position = position if position is not None else None
-
-    # Validate user access to the playlist and playlist existence
-    playlist = get_playlist_db(
-        user_id=user_id, user_role=user_role, playlist_id=playlist_id
-    )
-    if not playlist:
-        logger.error(f"Playlist with ID {playlist_id} not found.")
-        return False
-
-    logger.info(
-        f"Adding song {song_id} to playlist {playlist_id} at position {position}"
-    )
-    row = upsert_one(
-        """
-        INSERT INTO playlist_songs (playlist_id, song_id, added_at, position)
-        VALUES (%(playlist_id)s, %(song_id)s, NOW(), %(position)s)
-        ON CONFLICT (playlist_id, song_id) DO UPDATE SET
-            added_at = NOW(),
-            position = EXCLUDED.position
-        RETURNING *
-        """,
-        {
-            "playlist_id": playlist_id,
-            "song_id": song_id,
-            "position": position,
-        },
-    )
-    return bool(row)
 
 
 def get_all_playlists_index(user_id: UUID, user_role: str) -> list[dict[str, Any]]:
@@ -555,6 +501,7 @@ def delete_playlist(playlist_id: UUID) -> bool:
     playlist_id = normalize_uuid(playlist_id)
     logger.info(f"Deleting playlist {playlist_id} and its associated songs.")
     conn = get_postgres_conn(POST_DB)
+    result = False
     try:
         with conn.cursor() as cursor:
             cursor.execute(
@@ -564,7 +511,7 @@ def delete_playlist(playlist_id: UUID) -> bool:
                 """,
                 {"playlist_id": playlist_id},
             )
-            conn.execute(
+            cursor.execute(
                 """
                 DELETE FROM playlists
                 WHERE playlist_id = %(playlist_id)s
@@ -572,13 +519,14 @@ def delete_playlist(playlist_id: UUID) -> bool:
                 {"playlist_id": playlist_id},
             )
         conn.commit()
+        result = True
 
     except Exception as e:
         logger.error(f"Error deleting playlist {playlist_id}: {e}")
         conn.rollback()
     finally:
         conn.close()
-    return True
+    return result
 
 
 def playlist_rebalance(playlist_id: UUID) -> bool:

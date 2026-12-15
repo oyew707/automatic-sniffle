@@ -1,107 +1,55 @@
 services:
-  nosql:
-    image: mongo:latest
-    container_name: nosql_db
-    restart: always
-    environment:
-      - MONGO_INITDB_ROOT_USERNAME=${MONGO_USERNAME}
-      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_PASSWORD}
-    ports:
-      - "27017:27017"
-    volumes:
-      - ../datastore/mongo_data:/data/db
-
-  objstore:
-    image: dxflrs/garage:v2.3.0
-    container_name: object_store
-    restart: always
-    ports: 
-      - "3900:3900" # S3 API endpoint
-      - "3901:3901" # Internal RPC port
-      - "3903:3903" # Admin API
-    volumes:
-      - ../garage.toml:/etc/garage.toml
-      - ../datastore/garage_meta:/var/lib/garage/meta
-      - ../datastore/garage_data:/var/lib/garage/data
-
-  reldb:
-    image: postgres:latest
-    container_name: relational_db
-    restart: always
-    ports:
-      - "5432:5432"
-    environment:
-      - POSTGRES_USER=${POSTGRES_USERNAME}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - POSTGRES_DB=${POSTGRES_DB}
-    volumes:
-      - ../datastore/reldb:/var/lib/postgresql
-
   server:
     build:
       context: ..
       dockerfile: docker/dockerfile
-      args:
-        - RELDB_USER=${POSTGRES_USERNAME}
-        - RELDB_PASS=${POSTGRES_PASSWORD}
-        - NOSQLDB_USER=${MONGO_USERNAME}
-        - NOSQLDB_PASS=${MONGO_PASSWORD}
-        - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-        - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-        - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
-        - PROJECT_NAME=${PROJECT_NAME}
-        - APP_VERSION=${APP_VERSION}
-        - POSTGRES_DB=${POSTGRES_DB}
-        - APP_HOST=${APP_HOST}
-        - APP_PORT=${APP_PORT}
-        - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
+    container_name: sniffle_server
     restart: always
     ports:
-      - ${APP_PORT}:5001
-    depends_on:
-      - reldb
-      - objstore
-      - nosql
+      - "${APP_PORT:-5001}:5001"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
-      - RELDB_HOST=reldb
-      - RELDB_PORT=5432
-      - NOSQLDB_HOST=nosql
-      - NOSQLDB_PORT=27017
-      - OBJSTORE_HOST=objstore
-      - OBJSTORE_PORT=3900
+      - RELDB_HOST=${RELDB_HOST:-host.docker.internal}
+      - RELDB_PORT=${RELDB_PORT:-5432}
+      - RELDB_USER=${POSTGRES_USERNAME}
+      - RELDB_PASS=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB:-automatic_sniffle}
+      - QUEUE_DB_NAME=${QUEUE_DB_NAME:-queue}
+      - HOMELAB_QUEUE_DSN=${HOMELAB_QUEUE_DSN:-}
+      - OBJSTORE_HOST=${OBJSTORE_HOST:-host.docker.internal}
+      - OBJSTORE_PORT=${OBJSTORE_PORT:-3900}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-garage}
+      - S3_BUCKET_NAME=${S3_BUCKET_NAME:-music-catalog}
+      - PROJECT_NAME=${PROJECT_NAME:-Automatic Sniffle}
+      - APP_VERSION=${APP_VERSION:-1.0}
+      - APP_HOST=${APP_HOST:-localhost}
+      - APP_PORT=${APP_PORT:-5001}
+      - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
+      - ADMIN_USER_IDS=${ADMIN_USER_IDS:-}
     develop:
       watch:
         - action: rebuild
           path: ../requirements.txt
         - action: sync
           path: ../app
-          target: /automatic_sniffle
+          target: /automatic_sniffle/app
           ignore:
             - __pycache__
             - .Python
-            - env/
-            - build/
-            - develop-eggs/
-            - dist/
-            - downloads/
-            - eggs/
-            - .eggs/
-            - lib/
-            - lib64/
-            - parts/
-            - sdist/
-            - var/
-            - .installed.cfg
 
   frontend:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+    container_name: sniffle_frontend
     restart: always
     ports:
-      - "5173:5173"
+      - "${FRONTEND_PORT:-5173}:5173"
     environment:
-      - VITE_API_BASE_URL=http://${APP_HOST}:${APP_PORT}
+      - VITE_API_BASE_URL=http://${APP_HOST:-localhost}:${APP_PORT:-5001}
       - VITE_CLERK_PUBLISHABLE_KEY=${VITE_CLERK_PUBLISHABLE_KEY}
     depends_on:
       - server

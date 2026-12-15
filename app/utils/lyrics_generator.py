@@ -9,18 +9,7 @@ Email:   eo2233@nyu.edu
 
 # Imports
 import os
-from tqdm import tqdm
 from app.utils.logger import get_logger
-
-try:
-    import mlx_whisper
-except ImportError:
-    mlx_whisper = None
-
-try:
-    from faster_whisper import WhisperModel
-except ImportError:
-    WhisperModel = None
 
 # Constants
 logger = get_logger(__name__, "debug")
@@ -41,14 +30,23 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
     -------------------------------------------------------
     """
     assert all(
-        audio_file_path.endswith((".wav", ".mp3", ".flac"))
-        for audio_file_path in audio_file_path
+        path.endswith((".wav", ".mp3", ".flac")) for path in audio_file_path
     ), "Audio files must be in .wav, .mp3 or .flac format"
     assert all(
-        os.path.exists(audio_file_path) for audio_file_path in audio_file_path
-    ), f"One or more audio files do not exist"
-    if mlx_whisper is None:
-        raise RuntimeError("mlx_whisper is unavailable in this environment")
+        os.path.exists(path) for path in audio_file_path
+    ), "One or more audio files do not exist"
+
+    try:
+        from tqdm import tqdm
+    except ImportError:
+
+        def tqdm(iterable, **_kwargs):
+            return iterable
+
+    try:
+        import mlx_whisper
+    except (ImportError, RuntimeError):
+        mlx_whisper = None
 
     text: list[str] = []
     chunks: list[list[dict]] = []
@@ -76,17 +74,24 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
                 )
             chunks.append(file_chunks)
         return text, chunks
+
     # Fallback to Faster Whisper if mlx-whisper is not available
+    try:
+        from faster_whisper import WhisperModel
+    except (ImportError, RuntimeError):
+        WhisperModel = None
+
     if WhisperModel is None:
-        raise RuntimeError("faster_whisper is unavailable in this environment")
+        raise RuntimeError(
+            "Neither mlx_whisper nor faster_whisper is available in this environment"
+        )
 
     logger.info("Initializing faster-whisper fallback model...")
-    # Using CPU with int8 is highly recommended for GitHub Actions runners to manage memory
     fw_model = WhisperModel(FASTER_WHISPER_MODEL, device="cpu", compute_type="int8")
 
     for audio_file in tqdm(audio_file_path, desc="Generating lyrics"):
         logger.info(f"Generating lyrics for {audio_file}")
-        segments, info = fw_model.transcribe(audio_file, word_timestamps=True)
+        segments, _info = fw_model.transcribe(audio_file, word_timestamps=True)
         file_text = ""
         file_chunks = []
 

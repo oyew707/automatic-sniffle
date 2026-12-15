@@ -20,7 +20,19 @@ from sqlmodel import SQLModel
 # Constants
 logger = get_logger(__name__, "info")
 register_uuid()
-POST_DB = os.getenv("POSTGRES_DB", "music_catalog")
+POST_DB = os.getenv("POSTGRES_DB") or "automatic_sniffle"
+
+
+def get_db_name() -> str:
+    """
+    -------------------------------------------------------
+    Returns the configured PostgreSQL database name.
+    -------------------------------------------------------
+    Returns:
+        db_name - Active PostgreSQL database name (str)
+    -------------------------------------------------------
+    """
+    return POST_DB
 
 
 class AccessDeniedError(Exception):
