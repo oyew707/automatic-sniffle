@@ -10,9 +10,9 @@
 
 1. **Raspberry Pi–ready server stack:** Remove MongoDB, Postgres, and Garage containers from this repository's Docker Compose (moving shared DB/S3 infrastructure into a separate homelab repo) and strip heavy ML dependencies (`torch`, `transformers`, `mlx-whisper`, `librosa`) out of the Pi API container.
 2. **Release all music to signed-in users:** Remove the `admin` / `royalty-free` gate on audio streaming while requiring Clerk authentication to stream. Upgrade streaming to HTTP `Range` (`206 Partial Content`) with MIME-type detection so both Web and iOS `AVQueuePlayer` start immediately and preload next tracks without noticeable gaps.
-3. **Database separation & renaming:** Stop defaulting the application database to `"postgres"`. Use one external PostgreSQL server hosting two logical databases:
+3. **Database separation & renaming:** Stop defaulting the application database to `"postgres"`. Use the shared PostgreSQL server from `oyew707/homelab` hosting:
    - `POSTGRES_DB` (default `automatic_sniffle`): Sniffle's relational + `JSONB` catalog and user state.
-   - `QUEUE_DB` (default `homelab_queue`): A generic, multi-app offline processing queue database.
+   - `QUEUE_DB_NAME` (default `queue`, via `HOMELAB_QUEUE_DSN`): The shared `homelab-queue` database managed by `oyew707/homelab`.
 4. **Granular offline enrichment & AI music generation:**
    - Detect missing song enrichments (`get_embedding`, `get_genre`, `get_lyrics`, `get_audio_features`) and enqueue one independent, deduplicated job per missing item directly from the backend into `homelab_queue`.
    - Support profile-tagged AI music generation (`generate_song` from a user's `mood`, plus chained `generate_cover_art`), attributing generated tracks to a dedicated system artist (`Sniffle AI`) and recording the requesting user in `songs.meta`.
@@ -25,7 +25,7 @@
 
 ### 2.1 Docker & Environment Cleanup
 - **`docker/compose.yaml`:** Remove `nosql` (MongoDB), `reldb` (PostgreSQL), and `objstore` (Garage) services. Keep only `server` and `frontend`.
-  - Pass external connection env vars to `server`: `RELDB_HOST`, `RELDB_PORT`, `RELDB_USER`, `RELDB_PASS`, `POSTGRES_DB` (default `automatic_sniffle`), `QUEUE_DB` (default `homelab_queue`), `OBJSTORE_HOST`, `OBJSTORE_PORT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `S3_BUCKET_NAME` (default `music-catalog`), `CLERK_SECRET_KEY`, `ADMIN_USER_IDS`, `APP_HOST`, `APP_PORT`.
+  - Pass external connection env vars to `server`: `RELDB_HOST`, `RELDB_PORT`, `RELDB_USER`, `RELDB_PASS`, `POSTGRES_DB` (default `automatic_sniffle`), `QUEUE_DB_NAME` (default `queue`), `HOMELAB_QUEUE_DSN`, `OBJSTORE_HOST`, `OBJSTORE_PORT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `S3_BUCKET_NAME` (default `music-catalog`), `CLERK_SECRET_KEY`, `ADMIN_USER_IDS`, `APP_HOST`, `APP_PORT`.
   - Configure `extra_hosts: ["host.docker.internal:host-gateway"]` on `server` so containers on a Raspberry Pi can reach the shared infra stack whether bound to the host or an external Docker network.
 - **`docker/dockerfile`:**
   - Base on `python:3.12-slim` (ARM64/AMD64 multi-arch, much smaller than `python:latest` on a Raspberry Pi).
@@ -90,52 +90,18 @@ class SongMetadata(BaseModel):
 ```
 - **Lyrics shape normalization:** Store lyrics as `{"text": str, "chunks": [{"time": float, "start": float, "end": float, "text": str}]}` while still accepting legacy `{"text": str, "timestamped": [...]}` when reading, so existing DB rows and the frontend's `meta.lyrics.chunks` work seamlessly.
 
-### 3.2 Generic Offline Queue Integration (`QUEUE_DB`, default `homelab_queue`)
+### 3.2 Generic Offline Queue Integration (`homelab-queue` from `oyew707/homelab`)
 
-Because a separate homelab repo/package is being developed in parallel for generic queue `enqueue` / `dequeue` functionality, Sniffle will **not** hard-code queue storage internals across routers or workers. Instead, create a thin, swappable adapter layer in **`app/queue/`**:
+Sniffle integrates **directly** with the shared `homelab-queue` Python package (`packages/homelab-queue` in `oyew707/homelab`, backed by PostgreSQL database `QUEUE_DB_NAME`, default `queue`) — zero duplicated queue SQL or schema inside `automatic-sniffle`.
 
-- **`app/queue/protocol.py`**: Minimal `QueueBackend` protocol (`enqueue`, `claim_next`, `complete`, `fail`, `list_jobs`) and `QueueJob` / `EnqueueResult` dataclasses.
-- **`app/queue/adapter.py`**: Default implementation (`PostgresQueueAdapter`) backed by `QUEUE_DB` (`homelab_queue.jobs`) so Sniffle works and can be tested immediately, with a factory `get_queue_backend()` that can be pointed directly at the external homelab queue package (e.g. via a single adapter class wrapping its `enqueue`/`dequeue` functions) without changing any Sniffle router, repository, or worker code.
-- **`app/queue/sniffle_tasks.py`**: Sniffle-specific task names, payloads, missing-enrichment detector, and helper functions (`enqueue_missing_tasks_for_song`, `enqueue_song_generation`, `enqueue_cover_art_generation`).
-
-#### Expected Queue Schema (`jobs` in `homelab_queue` for fallback adapter)
-```sql
-CREATE TABLE IF NOT EXISTS jobs (
-    job_id        UUID PRIMARY KEY,
-    app_name      TEXT NOT NULL,
-    task_type     TEXT NOT NULL,
-    dedupe_key    TEXT,
-    payload       JSONB NOT NULL DEFAULT '{}'::jsonb,
-    status        TEXT NOT NULL DEFAULT 'pending',
-    priority      INTEGER NOT NULL DEFAULT 0,
-    attempts      INTEGER NOT NULL DEFAULT 0,
-    max_attempts  INTEGER NOT NULL DEFAULT 3,
-    worker_id     TEXT,
-    result        JSONB,
-    error         TEXT,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    started_at    TIMESTAMPTZ,
-    completed_at  TIMESTAMPTZ,
-    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_jobs_claim
-    ON jobs (status, priority DESC, created_at ASC);
-
-CREATE INDEX IF NOT EXISTS idx_jobs_app_task
-    ON jobs (app_name, task_type, status);
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_active_dedupe
-    ON jobs (app_name, dedupe_key)
-    WHERE dedupe_key IS NOT NULL AND status IN ('pending', 'processing');
-```
-
-#### `QueueBackend` Protocol Methods
-- `enqueue(app_name, task_type, payload, dedupe_key=None, priority=0, max_attempts=3) -> EnqueueResult` — Deduplicates active `(app_name, dedupe_key)` jobs; returns `{ job, created }`.
-- `claim_next(worker_id, app_name=None, task_types=None) -> Optional[QueueJob]` — Atomically claims the highest-priority oldest `pending` job (`FOR UPDATE SKIP LOCKED` in Postgres).
-- `complete(job_id, result=None) -> Optional[QueueJob]` — Marks `status='completed'`, stores `result` JSONB.
-- `fail(job_id, error, retry=True) -> Optional[QueueJob]` — Re-queues as `pending` while `attempts < max_attempts` (when `retry=True`), else marks `failed`.
-- `list_jobs(app_name=None, task_types=None, statuses=None, payload_filter=None, limit=100) -> list[QueueJob]` — Used by `GET /api/songs/generated` (pending user generation jobs) and `GET /api/admin/songs` (active enrichment statuses).
+- **`app/queue/client.py`**: Thin singleton/factory (`get_queue_client()`, `close_queue_client()`) wrapping `homelab_queue.QueueClient`. Builds the DSN from `HOMELAB_QUEUE_DSN` (preferred) or falls back to `RELDB_USER`, `RELDB_PASS`, `RELDB_HOST`, `RELDB_PORT`, `QUEUE_DB_NAME` (default `queue`).
+- **`app/queue/sniffle_tasks.py`**: Sniffle-specific task constants (`APP_NAME = "automatic_sniffle"`), missing-enrichment detector, and typed enqueue/query helpers calling `QueueClient` directly:
+  - `queue.enqueue(app_name, task_type, payload, *, dedupe_key=..., priority=..., max_attempts=3) -> EnqueueResult`
+  - `queue.dequeue(worker_id, *, app_name="automatic_sniffle", task_types=..., lease_seconds=...) -> Job | None`
+  - `queue.complete(job_id, *, worker_id=..., result=...) -> Job`
+  - `queue.fail(job_id, error, *, worker_id=..., permanent=...) -> Job`
+  - `queue.heartbeat(job_id, worker_id, *, lease_seconds=...) -> Job`
+  - `queue.list_jobs(*, app_name="automatic_sniffle", task_type=..., status=..., limit=..., offset=...) -> list[Job]`
 
 #### Sniffle Task Types (`app_name = "automatic_sniffle"`)
 
@@ -271,7 +237,7 @@ python -m app.worker.cli --scan-missing
 ## 7. Testing & Verification Strategy (Low-RAM / No-Docker Friendly)
 
 All Phase 1 tests run fast and with minimal RAM on this laptop—**no Docker containers, no live Postgres/Garage instances, and no PyTorch/ML model weights loaded**:
-1. **Queue adapter & task detector tests (`app/test/test_queue_adapter.py`):** Test the `QueueBackend` protocol / `PostgresQueueAdapter` SQL & retry logic (with mocked DB cursor), plus missing-enrichment task detection (including all-zero `[0]*1024` embeddings, skipping lyrics for `Sniffle AI` tracks, and granular per-task deduplication keys).
+1. **Queue integration & task detector tests (`app/test/test_queue_integration.py`):** Test `get_queue_client()` DSN construction, `sniffle_tasks` calls against `homelab_queue.QueueClient` (mocked pool/client using real `homelab_queue` `Job`/`EnqueueResult`/`JobStatus` models), missing-enrichment task detection (including all-zero `[0]*1024` embeddings, skipping lyrics for `Sniffle AI` tracks, and granular per-task deduplication keys).
 2. **Streaming & access control tests (`app/test/test_streaming_and_auth.py`):** Use FastAPI `TestClient` + mocked S3 (`moto`) to verify:
    - Unauthenticated stream returns `401`.
    - Signed-in non-admin user can stream ANY song (no royalty-free/admin check).
