@@ -20,9 +20,9 @@ from app.server.schema import (
     RecommendationsRequest,
     RecommendationsResponse,
 )
-from app.db.repository.user_repo import get_user_recent_listens
-from app.server.security import verify_request
-from app.db.repository.user_repo import toggle_user_like
+from app.db.repository import normalize_user_id
+from app.db.repository.user_repo import get_user_recent_listens, toggle_user_like
+from app.server.security import require_auth, verify_request
 
 # Constants
 WD = os.getcwd()
@@ -31,11 +31,16 @@ logger = get_logger(__name__, "info")
 router = APIRouter()
 
 
+def _resolve_user_uuid(request: Request, user_id: str) -> UUID:
+    """Return the normalized Postgres UUID for the authenticated Clerk user."""
+    return getattr(request.state, "user_uuid", None) or normalize_user_id(user_id)
+
+
 @router.post(
     "/api/recommendations",
     status_code=status.HTTP_200_OK,
     response_model=RecommendationsResponse,
-    dependencies=[Depends(verify_request)],
+    dependencies=[Depends(require_auth)],
 )
 def get_recommendations(
     payload: RecommendationsRequest, request: Request
@@ -52,16 +57,10 @@ def get_recommendations(
         algorithm - name of the recommendation algorithm used (str)
     -------------------------------------------------------
     """
+    del request
     logger.info(
         f"Generating recommendations for song IDs: {payload.song_ids} with top_k={payload.num_recommendations}"
     )
-    user_id = request.state.user_id
-    if not user_id:
-        logger.warning("Unauthenticated request for recommendations")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User must be authenticated to get recommendations",
-        )
     try:
         song_ids, _ = content_based_recommendation(
             payload.song_ids, top_k=payload.num_recommendations
@@ -81,28 +80,17 @@ def get_recommendations(
     "/api/user/history",
     status_code=status.HTTP_200_OK,
     response_class=JSONResponse,
-    dependencies=[Depends(verify_request)],
 )
-def get_user_history(request: Request):
+def get_user_history(request: Request, user_id: str = Depends(require_auth)):
     """
     -------------------------------------------------------
-    [Function Description]
-    -------------------------------------------------------
-    Parameters:
-      [parameter name - parameter description (parameter type and constraints)]
-      Returns:
-      [return value name - return value description (return value type)]
+    Retrieve recent listen IDs for the authenticated user.
     -------------------------------------------------------
     """
-    user_id = request.state.user_id
-    if not user_id:
-        logger.warning("Unauthenticated request for user history")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User must be authenticated to get history",
-        )
     try:
-        recent_listens = get_user_recent_listens(UUID(user_id))
+        recent_listens = get_user_recent_listens(
+            _resolve_user_uuid(request, user_id)
+        )
         return JSONResponse(content=recent_listens)
     except Exception as e:
         logger.error(f"Error occurred while fetching user history: {str(e)}")
@@ -148,9 +136,13 @@ def generate_song_stream(song_id: str, response: Response, request: Request):
 @router.post(
     "/api/user/likes/{target_type}/{song_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(verify_request)],
 )
-def like_item(target_type: LikeType, song_id: str, request: Request):
+def like_item(
+    target_type: LikeType,
+    song_id: str,
+    request: Request,
+    user_id: str = Depends(require_auth),
+):
     """
     -------------------------------------------------------
     Endpoint to like a song or playlist for the authenticated user.
@@ -161,23 +153,20 @@ def like_item(target_type: LikeType, song_id: str, request: Request):
       request - the FastAPI request object
     -------------------------------------------------------
     """
-    user_id = request.state.user_id
-    if not user_id:
-        logger.warning("Unauthenticated request to like an item")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized"
-        )
-
-    toggle_user_like(UUID(user_id), UUID(song_id), target_type, True)
+    toggle_user_like(_resolve_user_uuid(request, user_id), UUID(song_id), target_type, True)
     return None
 
 
 @router.delete(
     "/api/user/likes/{target_type}/{song_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(verify_request)],
 )
-def unlike_item(target_type: LikeType, song_id: str, request: Request):
+def unlike_item(
+    target_type: LikeType,
+    song_id: str,
+    request: Request,
+    user_id: str = Depends(require_auth),
+):
     """
     -------------------------------------------------------
     Endpoint to unlike a song or playlist for the authenticated user.
@@ -188,12 +177,5 @@ def unlike_item(target_type: LikeType, song_id: str, request: Request):
       request - the FastAPI request object
     -------------------------------------------------------
     """
-    user_id = request.state.user_id
-    if not user_id:
-        logger.warning("Unauthenticated request to unlike an item")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized"
-        )
-
-    toggle_user_like(UUID(user_id), UUID(song_id), target_type, False)
+    toggle_user_like(_resolve_user_uuid(request, user_id), UUID(song_id), target_type, False)
     return None

@@ -7,27 +7,73 @@ Email:   eo2233@nyu.edu
 -------------------------------------------------------
 """
 
-# Imports
 import os
-from app.db.repository.user_repo import track_user_listen
-from app.db.schema import LikeType
+from typing import Any
 from dotenv import load_dotenv
-from fastapi import APIRouter, status, Response, Request, HTTPException, Depends
-from app.utils.logger import get_logger
-from fastapi.responses import JSONResponse
-from app.db.repository import (
-    get_song_audio_file,
-    get_song,
-    get_all_songs_index,
-)
-from app.utils.recommendations import content_based_recommendation
-from app.server.security import verify_request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 
-# Constants
+from app.db.repository import (
+    AI_ARTIST_USERNAME,
+    InvalidRangeError,
+    get_all_songs_index,
+    get_artist,
+    get_object_bytes,
+    get_song,
+    get_song_audio_stream,
+    get_song_embedding,
+    normalize_user_id,
+    normalize_uuid,
+)
+from app.db.repository.user_repo import track_user_listen
+from app.db.schema import LikeType, Song, normalize_lyrics
+from app.queue.sniffle_tasks import enqueue_missing_tasks_for_song
+from app.server.security import require_auth
+from app.utils.logger import get_logger
+
 WD = os.getcwd()
 load_dotenv()
 logger = get_logger(__name__, "info")
 router = APIRouter()
+
+
+def _meta_to_dict(meta: Any) -> dict[str, Any]:
+    """Return a mutable dictionary copy of song metadata."""
+    if meta is None:
+        return {}
+    if isinstance(meta, dict):
+        return dict(meta)
+    if hasattr(meta, "model_dump"):
+        return meta.model_dump()
+    return dict(meta)
+
+
+def _rewrite_cover_art(song_id: Any, cover_art: Any) -> Any:
+    """Convert internal s3:// cover art URIs to public API proxy URLs."""
+    if isinstance(cover_art, str) and cover_art.startswith("s3://"):
+        return f"/api/songs/{song_id}/cover"
+    return cover_art
+
+
+def _best_effort_enqueue_missing(song: Song) -> list[str]:
+    """Best-effort enqueue of missing enrichment tasks for a song."""
+    try:
+        embedding = get_song_embedding(song.song_id)
+        ai_artist = get_artist(username=AI_ARTIST_USERNAME)
+        is_ai_artist = bool(
+            ai_artist and ai_artist.person_id in (song.artist_ids or [])
+        )
+        return enqueue_missing_tasks_for_song(
+            song.song_id,
+            song.meta,
+            embedding,
+            is_ai_artist=is_ai_artist,
+        )
+    except Exception as exc:
+        logger.warning(
+            f"Best-effort missing-task enqueue skipped for song {getattr(song, 'song_id', '?')}: {exc}"
+        )
+        return []
 
 
 @router.get(
@@ -38,7 +84,7 @@ router = APIRouter()
 def get_song_metadata(song_id: str, request: Request):
     """
     -------------------------------------------------------
-    Retrieve metadata for a specific song.
+    Retrieve normalized metadata for a specific song.
     -------------------------------------------------------
     Parameters:
        song_id - ID of the song to retrieve (str)
@@ -46,82 +92,173 @@ def get_song_metadata(song_id: str, request: Request):
       metadata - dictionary containing song metadata (dict)
     -------------------------------------------------------
     """
+    del request
     try:
-        logger.info(
-            f"Fetching metadata for song with ID: {song_id}",
+        parsed_id = normalize_uuid(song_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid song ID"
         )
-        res = get_song(song_id=song_id)
+
+    try:
+        logger.info(f"Fetching metadata for song with ID: {parsed_id}")
+        res = get_song(song_id=parsed_id)
         if res is None:
-            logger.error(
-                f"Song with ID {song_id} not found",
-            )
+            logger.error(f"Song with ID {parsed_id} not found")
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
             )
-    except HTTPException as http_exc:
-        raise http_exc
-    except Exception as e:
-        logger.error(f"Error occurred while fetching song metadata: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"Error occurred while fetching song metadata: {exc}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching song metadata",
         )
 
-    return res.meta
+    _best_effort_enqueue_missing(res)
+    meta = _meta_to_dict(res.meta)
+    meta["lyrics"] = normalize_lyrics(meta.get("lyrics"))
+    meta["cover_art"] = _rewrite_cover_art(res.song_id, meta.get("cover_art"))
+    return meta
+
+
+@router.get(
+    "/api/songs/{song_id}/cover",
+    status_code=status.HTTP_200_OK,
+)
+def get_song_cover(song_id: str):
+    """Serve internal Garage S3 cover art (or redirect external cover URLs)."""
+    try:
+        parsed_id = normalize_uuid(song_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid song ID"
+        )
+
+    try:
+        song = get_song(song_id=parsed_id)
+        if song is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
+            )
+        meta = _meta_to_dict(song.meta)
+        cover_art = meta.get("cover_art")
+        if not cover_art or not isinstance(cover_art, str):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Cover art not found"
+            )
+        if cover_art.startswith(("http://", "https://")):
+            return RedirectResponse(url=cover_art, status_code=status.HTTP_302_FOUND)
+
+        result = get_object_bytes(cover_art)
+        if result is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Cover art not found"
+            )
+        content, media_type = result
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"Error occurred while fetching cover art for {parsed_id}: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error occurred while fetching cover art",
+        )
 
 
 @router.get(
     "/api/stream/{song_id}",
     status_code=status.HTTP_200_OK,
-    response_class=Response,
-    dependencies=[Depends(verify_request)],
 )
-def get_song_file(song_id: str, response: Response, request: Request):
+def get_song_file(
+    song_id: str,
+    request: Request,
+    user_id: str = Depends(require_auth),
+):
     """
     -------------------------------------------------------
-    Retrieve a specific song.
-    -------------------------------------------------------
-    Parameters:
-        song_id - ID of the song to retrieve (str)
-    Returns:
-      audio_file - binary content of the song (bytes)
+    Stream a song from Garage S3 with HTTP 206 Range support
+    for any authenticated Clerk user.
     -------------------------------------------------------
     """
-    user_id = request.state.user_id
     try:
-        audio_file = get_song_audio_file(user_id, song_id)
-        if audio_file is None:
-            logger.error(
-                f"Song with ID {song_id} not found",
-            )
+        parsed_id = normalize_uuid(song_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid song ID"
+        )
+
+    range_header = request.headers.get("range")
+    try:
+        stream = get_song_audio_stream(parsed_id, range_header=range_header)
+        if stream is None:
+            logger.error(f"Song with ID {parsed_id} not found")
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Song Audio file not found",
             )
-        # Track the listen for the user
-        track_user_listen(
-            user_id=user_id,
-            user_name=request.state.user_name,
-            user_full_name=request.state.full_name,
-            target_id=song_id,
-            target_type=LikeType.SONG,
+    except InvalidRangeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_416_RANGE_NOT_SATISFIABLE,
+            detail=str(exc),
+            headers={"Accept-Ranges": "bytes"},
         )
-    except HTTPException as http_exc:
-        raise http_exc
-    except Exception as e:
-        logger.error(f"Error occurred while fetching song: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"Error occurred while fetching song: {exc}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching song",
         )
 
-    response.headers["Content-Type"] = "audio/flac"
-    response.headers["Content-Disposition"] = f"attachment; filename={song_id}.flac"
-    response.headers["Cache-Control"] = "private, max-age=31536000"
-    return Response(
-        content=audio_file,
-        media_type="audio/flac",
-        headers={"Content-Disposition": f"attachment; filename={song_id}.flac"},
+    if stream.start == 0:
+        user_uuid = getattr(request.state, "user_uuid", None) or normalize_user_id(
+            user_id
+        )
+        track_user_listen(
+            user_id=user_uuid,
+            user_name=getattr(request.state, "user_name", ""),
+            user_full_name=getattr(request.state, "full_name", ""),
+            target_id=parsed_id,
+            target_type=LikeType.SONG,
+        )
+        try:
+            song = get_song(song_id=parsed_id)
+            if song is not None:
+                _best_effort_enqueue_missing(song)
+        except Exception as exc:
+            logger.warning(
+                f"Best-effort song lookup for enqueue skipped on {parsed_id}: {exc}"
+            )
+
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(stream.content_length),
+        "Content-Disposition": f'inline; filename="{stream.filename}"',
+        "Cache-Control": "private, max-age=31536000",
+    }
+    if stream.is_partial:
+        headers["Content-Range"] = (
+            f"bytes {stream.start}-{stream.end}/{stream.total_size}"
+        )
+
+    return StreamingResponse(
+        stream.chunks,
+        status_code=(
+            status.HTTP_206_PARTIAL_CONTENT
+            if stream.is_partial
+            else status.HTTP_200_OK
+        ),
+        media_type=stream.media_type,
+        headers=headers,
     )
 
 
@@ -137,11 +274,17 @@ def get_songs_index():
     """
     try:
         songs_index = get_all_songs_index()
-        return songs_index
-    except Exception as e:
-        logger.error(
-            f"Error occurred while fetching songs index: {str(e)}",
-        )
+        return [
+            {
+                **row,
+                "cover_art": _rewrite_cover_art(
+                    row.get("song_id"), row.get("cover_art")
+                ),
+            }
+            for row in songs_index
+        ]
+    except Exception as exc:
+        logger.error(f"Error occurred while fetching songs index: {exc}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error occurred while fetching songs index",
