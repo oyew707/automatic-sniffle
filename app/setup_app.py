@@ -26,6 +26,7 @@ from app.db.schema import (
     UserListens,
 )
 from app.queue.client import close_queue_client
+from app.server.router.admin import router as admin_router
 from app.server.router.artists import router as artists_router
 from app.server.router.playlists import router as playlists_router
 from app.server.router.songs import router as songs_router
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(system_router)
+    app.include_router(admin_router)
     app.include_router(artists_router)
     app.include_router(songs_router)
     app.include_router(playlists_router)
