@@ -9,8 +9,12 @@
 
 // Imports
 import { useState } from 'react';
+import { useAuth } from '@clerk/clerk-react';
 import { motion } from 'framer-motion';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
+import { generateSong } from '../api';
+import { USE_MOCK_DATA } from '../env';
+import { usePlayerStore } from '../store/playerStore';
 
 // Constants
 const GENRES = [
@@ -22,6 +26,13 @@ const GENRES = [
   { label: 'Classical',  color: '#4ade80' },
   { label: 'R&B',        color: '#fb923c' },
   { label: 'Country',    color: '#a3e635' },
+];
+
+const DURATION_OPTIONS: Array<{ label: string; value: number | null }> = [
+  { label: 'Auto', value: null },
+  { label: '30s',  value: 30 },
+  { label: '45s',  value: 45 },
+  { label: '90s',  value: 90 },
 ];
 
 const fadeUp = {
@@ -39,13 +50,47 @@ const item = { hidden: { opacity: 0, y: 24 }, show: { opacity: 1, y: 0 } };
  */
 export function ExplorePage() {
   const [mood, setMood] = useState('');
+  const [durationSeconds, setDurationSeconds] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const { getToken } = useAuth();
+  const { setActiveView, setLibraryTab } = usePlayerStore();
 
-  const handleGenerate = () => {
-    if (!mood.trim()) return;
+  const handleGenerate = async () => {
+    const trimmed = mood.trim();
+    if (!trimmed || generating) return;
+
     setGenerating(true);
-    // TODO: wire to AI/recommendations endpoint
-    setTimeout(() => setGenerating(false), 1500);
+    setStatusMessage(null);
+    try {
+      const token = USE_MOCK_DATA ? 'mock-token' : await getToken();
+      if (!token) {
+        setStatusMessage({
+          kind: 'error',
+          text: 'Please sign in to generate AI tracks.',
+        });
+        return;
+      }
+      await generateSong({ mood: trimmed, duration_seconds: durationSeconds }, token);
+      setMood('');
+      setStatusMessage({
+        kind: 'success',
+        text: `Queued "${trimmed}" for Stable Audio generation.`,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to queue track generation.';
+      setStatusMessage({
+        kind: 'error',
+        text: `${message} Check your connection and try again.`,
+      });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleViewGenerated = () => {
+    setLibraryTab('generated');
+    setActiveView('library');
   };
 
   return (
@@ -88,22 +133,61 @@ export function ExplorePage() {
       <motion.section className="home-section" variants={item}>
         <h2 className="section-title">Made For You</h2>
         <div className="ai-prompt-box">
-          <Sparkles size={20} className="ai-prompt__icon" />
+          <Sparkles size={18} className="ai-prompt__icon" aria-hidden="true" />
           <input
             className="ai-prompt__input"
+            aria-label="Mood prompt for AI music generation"
             placeholder="Describe a mood to generate music…"
             value={mood}
             onChange={(e) => setMood(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleGenerate()}
+            disabled={generating}
           />
-          <motion.button
+          <div className="ai-duration-row" role="group" aria-label="Track duration">
+            {DURATION_OPTIONS.map((opt) => (
+              <button
+                key={opt.label}
+                type="button"
+                className={`ai-duration-chip ${durationSeconds === opt.value ? 'ai-duration-chip--active' : ''}`}
+                aria-pressed={durationSeconds === opt.value}
+                onClick={() => setDurationSeconds(opt.value)}
+                disabled={generating}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
             className="ai-prompt__btn"
             onClick={handleGenerate}
-            whileTap={{ scale: 0.95 }}
+            disabled={generating || !mood.trim()}
           >
-            {generating ? '…' : 'Generate'}
-          </motion.button>
+            {generating ? 'Queuing…' : 'Generate'}
+          </button>
         </div>
+
+        {statusMessage && (
+          <div
+            className={`ai-feedback ai-feedback--${statusMessage.kind}`}
+            role={statusMessage.kind === 'error' ? 'alert' : 'status'}
+          >
+            {statusMessage.kind === 'success'
+              ? <CheckCircle2 size={16} aria-hidden="true" />
+              : <AlertCircle size={16} aria-hidden="true" />
+            }
+            <span className="ai-feedback__text">{statusMessage.text}</span>
+            {statusMessage.kind === 'success' && (
+              <button
+                type="button"
+                className="ai-feedback__cta"
+                onClick={handleViewGenerated}
+              >
+                View in Generated <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
       </motion.section>
 
     </motion.div>

@@ -9,21 +9,24 @@
 
 // Imports
 import { useAuth, SignedIn, SignedOut } from "@clerk/clerk-react"; 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Sparkles, Clock, AlertCircle, RefreshCw } from 'lucide-react';
 import { usePlayerStore, type LibraryTab } from '../store/playerStore';
 import {
   getPlaylistIndex, createPlaylist, deletePlaylist,
-  getPlaylistSongs,
+  getPlaylistSongs, getGeneratedFeed,
 } from '../api';
-import type { PlaylistIndexEntry } from '../types';
+import { USE_MOCK_DATA } from '../env';
+import { SongRow } from '../components/songRow';
+import type { GeneratedJob, PlaylistIndexEntry, Song } from '../types';
 
 // Constants
 const TABS: { key: LibraryTab; label: string }[] = [
   { key: 'playlists',       label: 'Playlists' },
   { key: 'liked',           label: 'Liked Songs' },
   { key: 'liked-playlists', label: 'Liked Playlists' },
+  { key: 'generated',       label: 'Generated' },
 ];
 
 /**
@@ -60,27 +63,38 @@ export function LibraryPage() {
         ))}
       </div>
 
-      <SignedIn>
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={libraryTab}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={{ duration: 0.2 }}
-          >
-            {libraryTab === 'playlists'       && <PlaylistsPanel />}
-            {libraryTab === 'liked'           && <LikedSongsPanel />}
-            {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel />}
-          </motion.div>
-        </AnimatePresence>
-      </SignedIn>
-      <SignedOut>
-        <div className="auth-prompt">
-          <h2>Please sign in to access your library</h2>
-          {/* You could put a Login button here */}
+      {USE_MOCK_DATA ? (
+        <div key={libraryTab}>
+          {libraryTab === 'playlists'       && <PlaylistsPanel />}
+          {libraryTab === 'liked'           && <LikedSongsPanel />}
+          {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel />}
+          {libraryTab === 'generated'       && <GeneratedSongsPanel />}
         </div>
-      </SignedOut>
+      ) : (
+        <>
+          <SignedIn>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={libraryTab}
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.2 }}
+              >
+                {libraryTab === 'playlists'       && <PlaylistsPanel />}
+                {libraryTab === 'liked'           && <LikedSongsPanel />}
+                {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel />}
+                {libraryTab === 'generated'       && <GeneratedSongsPanel />}
+              </motion.div>
+            </AnimatePresence>
+          </SignedIn>
+          <SignedOut>
+            <div className="auth-prompt">
+              <h2>Please sign in to access your library</h2>
+            </div>
+          </SignedOut>
+        </>
+      )}
     </motion.div>
   );
 }
@@ -221,4 +235,145 @@ function LikedSongsPanel() {
  */
 function LikedPlaylistsPanel() {
   return <p className="section-placeholder">Liked playlists coming soon.</p>;
+}
+
+const JOB_STATUS_LABELS: Record<GeneratedJob['status'], string> = {
+  pending: 'Queued',
+  processing: 'Generating',
+  completed: 'Completed',
+  failed: 'Failed',
+};
+
+function GeneratedSongsPanel() {
+  const { getToken } = useAuth();
+  const { setActiveView } = usePlayerStore();
+  const [songs, setSongs] = useState<Song[]>([]);
+  const [jobs, setJobs] = useState<GeneratedJob[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadFeed = useCallback(async () => {
+    try {
+      const token = USE_MOCK_DATA ? 'mock-token' : await getToken();
+      if (!token) {
+        setError('Sign in to view your generated tracks.');
+        setLoading(false);
+        return;
+      }
+      const feed = await getGeneratedFeed(token);
+      setSongs(feed.songs ?? []);
+      setJobs(feed.jobs ?? []);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load generated tracks.');
+    } finally {
+      setLoading(false);
+    }
+  }, [getToken]);
+
+  useEffect(() => {
+    loadFeed();
+  }, [loadFeed]);
+
+  const hasActiveJobs = jobs.some((j) => j.status === 'pending' || j.status === 'processing');
+
+  useEffect(() => {
+    if (!hasActiveJobs) return;
+    const id = window.setInterval(() => {
+      loadFeed();
+    }, 10_000);
+    return () => window.clearInterval(id);
+  }, [hasActiveJobs, loadFeed]);
+
+  if (loading) {
+    return (
+      <div className="lib-panel" aria-busy="true" aria-label="Loading generated tracks">
+        <div className="skeleton-row" />
+        <div className="skeleton-row" />
+        <div className="skeleton-row" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="lib-panel">
+        <div className="ai-feedback ai-feedback--error" role="alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span className="ai-feedback__text">{error}</span>
+          <button type="button" className="lib-btn" onClick={() => { setLoading(true); loadFeed(); }}>
+            <RefreshCw size={14} aria-hidden="true" /> Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (songs.length === 0 && jobs.length === 0) {
+    return (
+      <div className="gen-empty">
+        <Sparkles size={24} className="gen-empty__icon" aria-hidden="true" />
+        <h2 className="gen-empty__title">No generated tracks yet</h2>
+        <p className="gen-empty__copy">
+          Describe a mood on Explore and Stable Audio will render an offline lo-fi track for your library.
+        </p>
+        <button
+          type="button"
+          className="lib-btn lib-btn--primary"
+          onClick={() => setActiveView('explore')}
+        >
+          Generate a Lo-Fi Track
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="lib-panel gen-panel">
+      {jobs.length > 0 && (
+        <section className="gen-section">
+          <h2 className="gen-section__title">Active Queue</h2>
+          <ul className="gen-job-list">
+            {jobs.map((job) => (
+              <li key={job.job_id} className="gen-job-row">
+                <div className="gen-job-row__main">
+                  <span className="gen-job-row__mood">{job.mood}</span>
+                  {job.error && (
+                    <span className="gen-job-row__error">{job.error}</span>
+                  )}
+                </div>
+                {job.duration_seconds ? (
+                  <span className="gen-job-row__dur">{job.duration_seconds}s</span>
+                ) : null}
+                <span className={`gen-status gen-status--${job.status}`}>
+                  {job.status === 'failed'
+                    ? <AlertCircle size={13} aria-hidden="true" />
+                    : <Clock size={13} aria-hidden="true" />
+                  }
+                  {JOB_STATUS_LABELS[job.status]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {songs.length > 0 && (
+        <section className="gen-section">
+          <h2 className="gen-section__title">Completed Tracks</h2>
+          <ul className="song-list">
+            {songs.map((song, idx) => (
+              <SongRow
+                key={song.song_id}
+                song={song}
+                index={idx}
+                source={{ kind: 'catalog' }}
+                allSongs={songs}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
 }
