@@ -20,6 +20,7 @@ import { QueuePanel }        from './components/queuePanel';
 import { HomePage }          from './views/homePage';
 import { ExplorePage }       from './views/explorePage';
 import { LibraryPage }       from './views/libraryPage';
+import { AdminPage }         from './views/adminPage';
 import { ArtistPage }        from './views/artistPage';
 import { PlaylistPage }      from './views/playlistpage';
 import type { HeaderItemType } from './types';
@@ -52,7 +53,7 @@ function ActiveView() {
   } else if (activePage.kind === 'playlist') {
     return <PlaylistPage playlistId={activePage.id} />;
   }
-  const views = { home: <HomePage />, explore: <ExplorePage />, library: <LibraryPage />, admin: null };
+  const views = { home: <HomePage />, explore: <ExplorePage />, library: <LibraryPage />, admin: <AdminPage /> };
   return (
     <AnimatePresence mode="wait">
       <motion.div

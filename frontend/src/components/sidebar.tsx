@@ -10,17 +10,22 @@
 // Imports
 
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@clerk/clerk-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Home, Compass, Library, Menu } from 'lucide-react';
+import { Home, Compass, Library, Menu, SlidersHorizontal } from 'lucide-react';
+import { getAdminMe } from '../api';
+import { USE_MOCK_DATA } from '../env';
 import { usePlayerStore, type ViewKey } from '../store/playerStore';
 
 // Constants
-const NAV: { key: ViewKey; label: string; Icon: React.ElementType }[] = [
+const BASE_NAV: { key: ViewKey; label: string; Icon: React.ElementType }[] = [
   { key: 'home', label: 'Home', Icon: Home },
   { key: 'explore', label: 'Explore', Icon: Compass },
   { key: 'library', label: 'Library', Icon: Library },
 ];
+const ADMIN_NAV_ITEM = { key: 'admin' as ViewKey, label: 'Admin', Icon: SlidersHorizontal };
+
 interface SidebarProps {
   isMobileOpen: boolean;
   onClose: () => void;
@@ -36,6 +41,31 @@ interface SidebarProps {
 export function Sidebar({ isMobileOpen, onClose }: SidebarProps) {
   const { activeView, setActiveView } = usePlayerStore();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(USE_MOCK_DATA);
+  const { isSignedIn, getToken } = useAuth();
+
+  useEffect(() => {
+    if (USE_MOCK_DATA) {
+      setIsAdmin(true);
+      return;
+    }
+    if (!isSignedIn) {
+      setIsAdmin(false);
+      return;
+    }
+    let cancelled = false;
+    getToken()
+      .then((token) => (token ? getAdminMe(token) : null))
+      .then((res) => {
+        if (!cancelled) setIsAdmin(Boolean(res?.is_admin));
+      })
+      .catch(() => {
+        if (!cancelled) setIsAdmin(false);
+      });
+    return () => { cancelled = true; };
+  }, [isSignedIn, getToken]);
+
+  const navItems = isAdmin ? [...BASE_NAV, ADMIN_NAV_ITEM] : BASE_NAV;
 
 
   return (
@@ -71,7 +101,7 @@ export function Sidebar({ isMobileOpen, onClose }: SidebarProps) {
         </div>
 
         <nav className="sidebar__nav">
-          {NAV.map(({ key, label, Icon }) => (
+          {navItems.map(({ key, label, Icon }) => (
             <button
               key={key}
               className={`sidebar__item ${activeView === key ? 'sidebar__item--active' : ''}`}

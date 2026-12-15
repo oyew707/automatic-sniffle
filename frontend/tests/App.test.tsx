@@ -68,6 +68,7 @@ jest.mock('../src/components/queuePanel', () => ({
 jest.mock('../src/views/homePage',    () => ({ HomePage:    () => <div data-testid="home-page" />     }));
 jest.mock('../src/views/explorePage', () => ({ ExplorePage: () => <div data-testid="explore-page" />  }));
 jest.mock('../src/views/libraryPage', () => ({ LibraryPage: () => <div data-testid="library-page" />  }));
+jest.mock('../src/views/adminPage',   () => ({ AdminPage:   () => <div data-testid="admin-page" />    }));
 jest.mock('../src/views/artistPage',  () => ({ ArtistPage:  () => <div data-testid="artist-page" />   }));
 jest.mock('../src/views/playlistpage',() => ({ PlaylistPage: () => <div data-testid="playlist-page" />}));
 
@@ -76,7 +77,7 @@ jest.mock('../src/api', () => ({
 }));
 
 const mockStore = {
-  activeView: 'home' as 'home' | 'explore' | 'library',
+  activeView: 'home' as 'home' | 'explore' | 'library' | 'admin',
   activePage: { kind: 'none' } as { kind: string; id?: string },
   playSong: jest.fn(),
   setPlayerOpen: jest.fn(),
@@ -125,6 +126,12 @@ describe('App', () => {
       mockStore.activeView = 'library';
       render(<App />);
       expect(screen.getByTestId('library-page')).toBeInTheDocument();
+    });
+
+    test('renders AdminPage when activeView is "admin"', () => {
+      mockStore.activeView = 'admin';
+      render(<App />);
+      expect(screen.getByTestId('admin-page')).toBeInTheDocument();
     });
 
     test('renders ArtistPage when activePage is an artist', () => {
