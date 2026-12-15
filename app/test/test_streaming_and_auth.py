@@ -548,6 +548,40 @@ class TestStreamingAndAuth(unittest.TestCase):
         # Ensure original Song model wasn't mutated in place
         self.assertEqual(song.meta.cover_art, f"s3://covers/{sid}.png")
 
+    def test_artist_and_playlist_metadata_endpoints_return_model_dump(self):
+        from app.db.schema import Artist, Playlist
+        from app.server.router import artists as artists_router
+        from app.server.router import playlists as playlists_router
+
+        aid = uuid4()
+        pid = uuid4()
+        artist = Artist(person_id=aid, username="nujabes", name="Nujabes", is_band=False)
+        playlist = Playlist(
+            playlist_id=pid,
+            name="Modal Soul",
+            description="Classic album",
+            user_ids=[aid],
+            is_album=True,
+            public=True,
+        )
+        client = self._build_client(signed_in=False)
+
+        with patch.object(artists_router, "get_artist", return_value=artist):
+            artist_resp = client.get(f"/api/artist/{aid}/metadata")
+        self.assertEqual(artist_resp.status_code, 200)
+        artist_body = artist_resp.json()
+        self.assertEqual(artist_body["person_id"], str(aid))
+        self.assertEqual(artist_body["username"], "nujabes")
+        self.assertEqual(artist_body["name"], "Nujabes")
+
+        with patch.object(playlists_router, "get_playlist_db", return_value=playlist):
+            playlist_resp = client.get(f"/api/playlist/{pid}/metadata")
+        self.assertEqual(playlist_resp.status_code, 200)
+        playlist_body = playlist_resp.json()
+        self.assertEqual(playlist_body["playlist_id"], str(pid))
+        self.assertEqual(playlist_body["name"], "Modal Soul")
+        self.assertEqual(playlist_body["description"], "Classic album")
+
 
 if __name__ == "__main__":
     unittest.main()

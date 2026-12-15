@@ -105,7 +105,7 @@ def get_artist_metadata(artist_id: str):
             detail="Error occurred while fetching artist metadata",
         )
 
-    return [serialize_song_for_response(song) for song in res].model_dump()
+    return res.model_dump()
 
 
 @router.get("/api/artists", status_code=status.HTTP_200_OK, response_class=JSONResponse)

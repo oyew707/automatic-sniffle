@@ -158,7 +158,7 @@ def get_playlist_metadata(playlist_id: str, request: Request):
             detail="Error occurred while fetching playlist metadata",
         )
 
-    return [serialize_song_for_response(song) for song in res].model_dump() if res else {}
+    return res.model_dump() if res else {}
 
 
 @router.get(
