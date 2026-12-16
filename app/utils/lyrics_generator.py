@@ -4,7 +4,7 @@ Generates lyrics from an audio file using a pre-trained model.
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
@@ -37,23 +37,7 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
         os.path.exists(path) for path in audio_file_path
     ), "One or more audio files do not exist"
 
-    try:
-        from tqdm import tqdm
-    except ImportError:
-
-        def tqdm(iterable, **_kwargs):
-            """
-            -------------------------------------------------------
-            Tqdm helper.
-            -------------------------------------------------------
-            Parameters:
-               iterable - iterable (Any)
-               **_kwargs - kwargs (Any)
-            Returns:
-               result - returned value (Any)
-            -------------------------------------------------------
-            """
-            return iterable
+    from tqdm import tqdm
 
     try:
         import mlx_whisper
@@ -90,13 +74,14 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
     # Fallback to Faster Whisper if mlx-whisper is not available
     try:
         from faster_whisper import WhisperModel
-    except (ImportError, RuntimeError):
-        WhisperModel = None
-
-    if WhisperModel is None:
+    except (ImportError, RuntimeError) as exc:
+        logger.warning(
+            "Neither mlx_whisper nor faster_whisper is available in this environment.",
+            exc_info=exc,
+        )
         raise RuntimeError(
             "Neither mlx_whisper nor faster_whisper is available in this environment"
-        )
+        ) from exc
 
     logger.info("Initializing faster-whisper fallback model...")
     fw_model = WhisperModel(FASTER_WHISPER_MODEL, device="cpu", compute_type="int8")

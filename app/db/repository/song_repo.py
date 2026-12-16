@@ -4,7 +4,7 @@ Song Repository
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 # Imports
@@ -12,6 +12,7 @@ from typing import Any, Optional
 from uuid import UUID
 from psycopg2.extras import Json, register_uuid
 from app.db.conn import get_postgres_conn
+from app.db.repository import artist_repo, playlist_repo
 from app.db.repository.base_db import (
     get_db_name,
     normalize_uuid_list,
@@ -22,7 +23,7 @@ from app.db.repository.base_db import (
     ttl_cache,
     upsert_one,
 )
-from app.db.schema import Song
+from app.db.schema import Song, has_valid_embedding, meta_to_dict
 from app.utils.logger import get_logger
 
 
@@ -39,48 +40,8 @@ def _clear_song_caches() -> None:
     -------------------------------------------------------
     """
     get_song.cache_clear()
-    from app.db.repository import artist_repo, playlist_repo
-
     artist_repo.get_songs_by_artist.cache_clear()
     playlist_repo.get_songs_in_playlist.cache_clear()
-
-
-def _meta_to_dict(meta: Any) -> dict[str, Any]:
-    """
-    -------------------------------------------------------
-    Converts a SongMetadata model or dict into a plain dict.
-    -------------------------------------------------------
-    Parameters:
-       meta - metadata model or dictionary (Any)
-    Returns:
-       result - returned value (dict[str, Any])
-    -------------------------------------------------------
-    """
-    if meta is None:
-        return {}
-    if isinstance(meta, dict):
-        return dict(meta)
-    if hasattr(meta, "model_dump"):
-        return meta.model_dump()
-    return dict(meta)
-
-
-def _has_valid_embedding(audio_embedding: Optional[list[float]]) -> bool:
-    """
-    -------------------------------------------------------
-    Returns True when audio_embedding is non-empty and not all zeros.
-    -------------------------------------------------------
-    Parameters:
-       audio_embedding - audio embedding vector (Optional[list[float]])
-    Returns:
-       result - returned value (bool)
-    -------------------------------------------------------
-    """
-    return (
-        audio_embedding is not None
-        and len(audio_embedding) > 0
-        and not all(v == 0 for v in audio_embedding)
-    )
 
 
 @ttl_cache(maxsize=1024, ttl=SONG_CACHE_TTL_SECONDS)
@@ -133,7 +94,7 @@ def insert_song(
     song_id = normalize_uuid(song.song_id)
     title = normalize_text(song.title)
     artist_ids = normalize_uuid_list(song.artist_ids)
-    meta_dict = _meta_to_dict(song.meta)
+    meta_dict = meta_to_dict(song.meta)
     metadata = Json(meta_dict) if song.meta is not None else None
 
     logger.info(
@@ -162,7 +123,7 @@ def insert_song(
     )
     _clear_song_caches()
 
-    if _has_valid_embedding(audio_embedding):
+    if has_valid_embedding(audio_embedding):
         logger.info(f"Storing audio embedding for song : {title}, {song_id}")
         upsert_song_embedding(song_id, audio_embedding)  # type: ignore[arg-type]
 
@@ -211,7 +172,7 @@ def upsert_song_embedding(
        updated - True when upserted, False if vector was empty or all zeros
     -------------------------------------------------------
     """
-    if not _has_valid_embedding(audio_embedding):
+    if not has_valid_embedding(audio_embedding):
         return False
 
     normalized_id = normalize_uuid(song_id)
@@ -263,7 +224,7 @@ def update_song(
         if artist_ids is not None
         else normalize_uuid_list(existing.artist_ids)
     )
-    merged_meta = _meta_to_dict(existing.meta)
+    merged_meta = meta_to_dict(existing.meta)
     if meta_updates:
         merged_meta.update(meta_updates)
 

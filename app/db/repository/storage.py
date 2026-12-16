@@ -4,11 +4,11 @@ Storage Repository
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
-from dataclasses import dataclass
+# Imports
 import mimetypes
 import os
 from typing import Any, Iterator, Optional
@@ -20,14 +20,34 @@ from psycopg2.extras import register_uuid
 from app.db.conn import get_s3_client
 from app.db.repository.base_db import normalize_uuid
 from app.db.repository.song_repo import get_song
+from app.db.schema import AudioStreamResult, InvalidRangeError
 from app.utils.logger import get_logger
 
+# Constants
 logger = get_logger(__name__, "info")
 register_uuid()
 S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME") or "music-catalog"
 _INITIAL_S3_BUCKET_NAME = S3_BUCKET_NAME
 STREAM_CHUNK_SIZE = 65536
 _NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
+_EXTENSION_MIME_TYPES: dict[str, str] = {
+    ".flac": "audio/flac",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".aac": "audio/aac",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/opus",
+    ".webm": "audio/webm",
+    ".weba": "audio/webm",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
 
 
 def get_bucket_name() -> str:
@@ -56,51 +76,6 @@ def _is_ascii_digits(value: str) -> bool:
     -------------------------------------------------------
     """
     return bool(value) and value.isascii() and value.isdigit()
-
-_EXTENSION_MIME_TYPES: dict[str, str] = {
-    ".flac": "audio/flac",
-    ".mp3": "audio/mpeg",
-    ".wav": "audio/wav",
-    ".m4a": "audio/mp4",
-    ".mp4": "audio/mp4",
-    ".aac": "audio/aac",
-    ".ogg": "audio/ogg",
-    ".oga": "audio/ogg",
-    ".opus": "audio/opus",
-    ".webm": "audio/webm",
-    ".weba": "audio/webm",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webp": "image/webp",
-    ".gif": "image/gif",
-}
-
-
-class InvalidRangeError(ValueError):
-    """
-    -------------------------------------------------------
-    Raised when an HTTP Range header cannot be parsed or satisfied.
-    -------------------------------------------------------
-    """
-
-
-@dataclass
-class AudioStreamResult:
-    """
-    -------------------------------------------------------
-    Metadata and byte-chunk iterator for streaming an audio object from S3.
-    -------------------------------------------------------
-    """
-
-    chunks: Iterator[bytes]
-    media_type: str
-    content_length: int
-    total_size: int
-    start: int
-    end: int
-    is_partial: bool
-    filename: str
 
 
 def _strip_s3_prefix(key: str) -> str:
@@ -385,10 +360,14 @@ def get_song_audio_file(
         if exc.response.get("Error", {}).get("Code") in _NOT_FOUND_CODES:
             logger.error(f"Audio file for song {resolved_id} not found in S3 bucket.")
             return None
-        logger.error(f"Error fetching audio file for song {resolved_id}: {exc}")
+        logger.error(
+            f"Error fetching audio file for song {resolved_id}: {exc}", exc_info=exc
+        )
         raise
     except Exception as exc:
-        logger.error(f"Error fetching audio file for song {resolved_id}: {exc}")
+        logger.error(
+            f"Error fetching audio file for song {resolved_id}: {exc}", exc_info=exc
+        )
         raise
 
 

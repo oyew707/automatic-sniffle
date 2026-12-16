@@ -4,7 +4,7 @@ Populate Music Catalog metadata and audio files into the database
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 

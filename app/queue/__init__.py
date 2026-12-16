@@ -13,6 +13,7 @@ from app.queue.client import build_queue_dsn, close_queue_client, get_queue_clie
 from app.queue.sniffle_tasks import (
     ALL_SNIFFLE_TASKS,
     APP_NAME,
+    SniffleTask,
     TASK_GENERATE_COVER_ART,
     TASK_GENERATE_SONG,
     TASK_GET_AUDIO_FEATURES,
@@ -32,6 +33,7 @@ from app.queue.sniffle_tasks import (
 __all__ = [
     "ALL_SNIFFLE_TASKS",
     "APP_NAME",
+    "SniffleTask",
     "TASK_GENERATE_COVER_ART",
     "TASK_GENERATE_SONG",
     "TASK_GET_AUDIO_FEATURES",

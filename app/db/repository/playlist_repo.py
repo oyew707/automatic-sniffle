@@ -4,7 +4,7 @@ Playlist Repository
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
@@ -22,7 +22,6 @@ from app.db.repository.base_db import (
     ttl_cache,
     upsert_one,
     AccessDeniedError,
-    POST_DB,
 )
 from app.db.schema import Playlist, PlaylistSong, Song
 from app.db.conn import get_postgres_conn
@@ -33,21 +32,6 @@ from app.utils.song_ordering import next_position, position_between, InsertionEr
 logger = get_logger(__name__, "info")
 register_uuid()
 PLAYLIST_CACHE_TTL_SECONDS = 30.0
-_INITIAL_PLAYLIST_POST_DB = POST_DB
-
-
-def _get_playlist_db_name() -> str:
-    """
-    -------------------------------------------------------
-    Return active DB name, honoring legacy test patches on playlist_repo.POST_DB.
-    -------------------------------------------------------
-    Returns:
-       result - returned value (str)
-    -------------------------------------------------------
-    """
-    if POST_DB != _INITIAL_PLAYLIST_POST_DB:
-        return POST_DB
-    return get_db_name()
 
 
 @ttl_cache(maxsize=512, ttl=PLAYLIST_CACHE_TTL_SECONDS)
@@ -271,7 +255,7 @@ def remove_song_from_playlist(playlist_id: UUID, song_id: UUID) -> bool:
     playlist_id = normalize_uuid(playlist_id)
 
     logger.info(f"Removing song {song_id} from playlist {playlist_id}")
-    conn = get_postgres_conn(_get_playlist_db_name())
+    conn = get_postgres_conn(get_db_name())
     result = False
     try:
         with conn.cursor() as cursor:
@@ -525,7 +509,7 @@ def delete_playlist(playlist_id: UUID) -> bool:
     """
     playlist_id = normalize_uuid(playlist_id)
     logger.info(f"Deleting playlist {playlist_id} and its associated songs.")
-    conn = get_postgres_conn(_get_playlist_db_name())
+    conn = get_postgres_conn(get_db_name())
     result = False
     try:
         with conn.cursor() as cursor:
@@ -581,7 +565,7 @@ def playlist_rebalance(playlist_id: UUID) -> bool:
         new_positions[song_id] = last_position
 
     # Update the positions in the database
-    conn = get_postgres_conn(_get_playlist_db_name())
+    conn = get_postgres_conn(get_db_name())
     result = False
     try:
         with conn.cursor() as cursor:

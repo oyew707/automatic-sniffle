@@ -11,83 +11,56 @@ __updated__ = "2026-12-15"
 # Imports
 from __future__ import annotations
 
+from enum import Enum
 from typing import Any, Optional
 from uuid import UUID
 
+from app.db.schema import has_valid_embedding, meta_to_dict
 from app.queue.client import get_queue_client
 from app.utils.logger import get_logger
+
+
+class SniffleTask(str, Enum):
+    """
+    -------------------------------------------------------
+    Enumeration of Automatic Sniffle background queue task types.
+    -------------------------------------------------------
+    """
+
+    GET_EMBEDDING = "get_embedding"
+    GET_GENRE = "get_genre"
+    GET_LYRICS = "get_lyrics"
+    GET_AUDIO_FEATURES = "get_audio_features"
+    GENERATE_SONG = "generate_song"
+    GENERATE_COVER_ART = "generate_cover_art"
+
 
 # Constants
 logger = get_logger(__name__, "info")
 
 APP_NAME = "automatic_sniffle"
 
-TASK_GET_EMBEDDING = "get_embedding"
-TASK_GET_GENRE = "get_genre"
-TASK_GET_LYRICS = "get_lyrics"
-TASK_GET_AUDIO_FEATURES = "get_audio_features"
-TASK_GENERATE_SONG = "generate_song"
-TASK_GENERATE_COVER_ART = "generate_cover_art"
+TASK_GET_EMBEDDING = SniffleTask.GET_EMBEDDING.value
+TASK_GET_GENRE = SniffleTask.GET_GENRE.value
+TASK_GET_LYRICS = SniffleTask.GET_LYRICS.value
+TASK_GET_AUDIO_FEATURES = SniffleTask.GET_AUDIO_FEATURES.value
+TASK_GENERATE_SONG = SniffleTask.GENERATE_SONG.value
+TASK_GENERATE_COVER_ART = SniffleTask.GENERATE_COVER_ART.value
 
-ALL_SNIFFLE_TASKS: tuple[str, ...] = (
-    TASK_GET_EMBEDDING,
-    TASK_GET_GENRE,
-    TASK_GET_LYRICS,
-    TASK_GET_AUDIO_FEATURES,
-    TASK_GENERATE_SONG,
-    TASK_GENERATE_COVER_ART,
-)
+ALL_SNIFFLE_TASKS: tuple[str, ...] = tuple(task.value for task in SniffleTask)
 
 TASK_PRIORITIES: dict[str, int] = {
-    TASK_GET_AUDIO_FEATURES: 15,
-    TASK_GET_EMBEDDING: 10,
-    TASK_GET_GENRE: 10,
-    TASK_GET_LYRICS: 10,
-    TASK_GENERATE_COVER_ART: 25,
-    TASK_GENERATE_SONG: 50,
+    SniffleTask.GET_AUDIO_FEATURES.value: 15,
+    SniffleTask.GET_EMBEDDING.value: 10,
+    SniffleTask.GET_GENRE.value: 10,
+    SniffleTask.GET_LYRICS.value: 10,
+    SniffleTask.GENERATE_COVER_ART.value: 25,
+    SniffleTask.GENERATE_SONG.value: 50,
 }
 
 _USER_JOB_STATUSES = ("pending", "processing", "failed")
 _ACTIVE_JOB_STATUSES = ("pending", "processing")
 MAX_LIST_JOB_PAGES = 10
-
-
-def _meta_to_dict(song_meta: Any) -> dict[str, Any]:
-    """
-    -------------------------------------------------------
-    Normalize a SongMetadata model, dict, or None into a plain dictionary.
-    -------------------------------------------------------
-    Parameters:
-       song_meta - song metadata model or dictionary (Any)
-    Returns:
-       result - returned value (dict[str, Any])
-    -------------------------------------------------------
-    """
-    if song_meta is None:
-        return {}
-    if isinstance(song_meta, dict):
-        return song_meta
-    if hasattr(song_meta, "model_dump"):
-        return song_meta.model_dump()
-    return dict(song_meta)
-
-
-def _has_valid_embedding(embedding_vector: Optional[list[float]]) -> bool:
-    """
-    -------------------------------------------------------
-    Return True if an embedding vector is present, non-empty, and non-zero.
-    -------------------------------------------------------
-    Parameters:
-       embedding_vector - audio embedding vector (Optional[list[float]])
-    Returns:
-       result - returned value (bool)
-    -------------------------------------------------------
-    """
-    return (
-        embedding_vector is not None
-        and len(embedding_vector) > 0
-        and any(v != 0 for v in embedding_vector)
-    )
 
 
 def _has_valid_genres(genres: Any) -> bool:
@@ -187,10 +160,10 @@ def detect_missing_tasks(
        result - returned value (list[str])
     -------------------------------------------------------
     """
-    meta = _meta_to_dict(song_meta)
+    meta = meta_to_dict(song_meta)
     missing: list[str] = []
 
-    if not _has_valid_embedding(embedding_vector):
+    if not has_valid_embedding(embedding_vector):
         missing.append(TASK_GET_EMBEDDING)
     if not _has_valid_genres(meta.get("genres")):
         missing.append(TASK_GET_GENRE)

@@ -10,5 +10,5 @@ numpy>=2.0.0
 mutagen>=1.47.0
 python-multipart>=0.0.12
 clerk-backend-api>=1.0.0
-# Install shared homelab queue client from private repo:
-# pip install "homelab-queue @ git+https://github.com/oyew707/homelab.git#subdirectory=packages/homelab-queue"
+cachetools>=5.5.0
+homelab-queue @ git+https://github.com/oyew707/homelab.git#subdirectory=packages/homelab-queue

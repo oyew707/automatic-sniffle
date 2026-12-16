@@ -4,7 +4,7 @@ API Router for Admin song upload & catalog management endpoints
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
@@ -39,7 +39,7 @@ from app.db.repository.song_repo import (
     update_song,
 )
 from app.db.repository.storage import delete_object, guess_media_type, upload_object
-from app.db.schema import Artist, Playlist, Song, SongMetadata, normalize_lyrics
+from app.db.schema import Artist, Playlist, Song, SongMetadata, meta_to_dict, normalize_lyrics
 from app.queue.sniffle_tasks import (
     TASK_GET_AUDIO_FEATURES,
     TASK_GET_EMBEDDING,
@@ -52,7 +52,6 @@ from app.queue.sniffle_tasks import (
     list_active_tasks_by_song,
 )
 from app.server.router.songs import (
-    _meta_to_dict,
     _rewrite_cover_art,
     serialize_song_for_response,
 )
@@ -449,7 +448,7 @@ def _ingest_uploaded_song(
         _safe_delete_s3_keys(uploaded_keys)
         raise
 
-    enqueued_tasks = _safe_enqueue_missing(saved_song, _meta_to_dict(saved_song.meta))
+    enqueued_tasks = _safe_enqueue_missing(saved_song, meta_to_dict(saved_song.meta))
     return {
         "song": _serialize_song(saved_song),
         "enqueued_tasks": enqueued_tasks,
@@ -538,7 +537,7 @@ def list_admin_songs(_: str = Depends(require_admin)):
     for row in rows:
         sid = row.get("song_id")
         sid_str = str(sid)
-        meta = _meta_to_dict(row.get("meta"))
+        meta = meta_to_dict(row.get("meta"))
         cover_art = _rewrite_cover_art(sid, meta.get("cover_art"))
         meta["cover_art"] = cover_art
         if meta.get("lyrics"):
@@ -811,7 +810,7 @@ def scan_missing_tasks(_: str = Depends(require_admin)):
     by_task: dict[str, int] = {}
 
     for row in rows:
-        meta = _meta_to_dict(row.get("meta"))
+        meta = meta_to_dict(row.get("meta"))
         embedding = (
             row.get("embedding_vector")
             if "embedding_vector" in row
@@ -912,7 +911,7 @@ def patch_admin_song(
         )
     if "cover_art" in fields_set:
         cleaned_cover = payload.cover_art.strip() if payload.cover_art else None
-        existing_cover = _meta_to_dict(existing.meta).get("cover_art")
+        existing_cover = meta_to_dict(existing.meta).get("cover_art")
         if not (
             cleaned_cover == f"/api/songs/{parsed_id}/cover"
             and isinstance(existing_cover, str)
@@ -976,7 +975,7 @@ def delete_admin_song(song_id: str, _: str = Depends(require_admin)):
             detail="Song not found",
         )
 
-    meta = _meta_to_dict(deleted.meta)
+    meta = meta_to_dict(deleted.meta)
     keys_to_delete: list[str] = []
 
     object_file = meta.get("object_file")
@@ -1030,7 +1029,7 @@ def requeue_song_tasks(
             detail="Song not found",
         )
 
-    meta = _meta_to_dict(song.meta)
+    meta = meta_to_dict(song.meta)
     if body is None or body.tasks is None:
         try:
             embedding = get_song_embedding(parsed_id)

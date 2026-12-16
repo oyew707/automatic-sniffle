@@ -1,21 +1,23 @@
 """
 -------------------------------------------------------
-[Program Description]
+Base Database Repository Helpers
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-16"
 -------------------------------------------------------
 """
 
 # Imports
-from collections import OrderedDict, namedtuple
+from collections import namedtuple
 from functools import wraps
 import os
 import threading
 import time
 from typing import Any, Callable, Mapping, Optional
 from uuid import UUID, uuid5
+from cachetools import TTLCache
+from cachetools.keys import hashkey
 from psycopg2.extras import register_uuid, RealDictCursor
 from app.utils.logger import get_logger
 from ..conn import get_postgres_conn, get_postgres_engine
@@ -30,7 +32,6 @@ _INITIAL_POST_DB = POST_DB
 SNIFFLE_USER_NAMESPACE = UUID("7f3b5c1a-4b2e-4f88-9c6a-8d7e9f012345")
 DEFAULT_CACHE_TTL_SECONDS = 30.0
 _CacheInfo = namedtuple("CacheInfo", ["hits", "misses", "maxsize", "currsize"])
-_KWD_MARK = object()
 
 
 def ttl_cache(
@@ -38,28 +39,31 @@ def ttl_cache(
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """
     -------------------------------------------------------
-    Thread-safe bounded LRU + short-TTL cache decorator with cache_clear/cache_info.
+    Thread-safe bounded TTL cache decorator backed by cachetools.TTLCache
+    with cache_clear() and cache_info() helpers.
     -------------------------------------------------------
     Parameters:
        maxsize - maximum number of cached entries (int)
        ttl - cache entry time-to-live in seconds (float)
     Returns:
-       result - returned value (Callable[[Callable[..., Any]], Callable[..., Any]])
+       result - decorator wrapping a callable with TTL caching (Callable)
     -------------------------------------------------------
     """
 
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         """
         -------------------------------------------------------
-        Decorator helper.
+        Wrap a callable with a thread-safe cachetools.TTLCache instance.
         -------------------------------------------------------
         Parameters:
            func - wrapped callable (Callable[..., Any])
         Returns:
-           result - returned value (Callable[..., Any])
+           result - cached wrapper function (Callable[..., Any])
         -------------------------------------------------------
         """
-        cache: OrderedDict[tuple[Any, ...], tuple[float, Any]] = OrderedDict()
+        cache: TTLCache[Any, Any] = TTLCache(
+            maxsize=max(0, maxsize), ttl=max(0.0, ttl), timer=lambda: time.monotonic()
+        )
         lock = threading.RLock()
         hits = 0
         misses = 0
@@ -69,46 +73,36 @@ def ttl_cache(
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             """
             -------------------------------------------------------
-            Wrapper helper.
+            Return cached result when fresh, otherwise compute and store.
             -------------------------------------------------------
             Parameters:
-               *args - args (Any)
-               **kwargs - kwargs (Any)
+               *args - positional arguments forwarded to func (Any)
+               **kwargs - keyword arguments forwarded to func (Any)
             Returns:
-               result - returned value (Any)
+               result - cached or freshly computed value (Any)
             -------------------------------------------------------
             """
             nonlocal hits, misses
-            key = args + (_KWD_MARK,) + tuple(sorted(kwargs.items()))
-            now = time.monotonic()
+            key = hashkey(*args, **kwargs)
             with lock:
-                entry = cache.get(key)
-                if entry is not None:
-                    expires_at, value = entry
-                    if now < expires_at:
-                        cache.move_to_end(key)
-                        hits += 1
-                        return value
-                    del cache[key]
+                if key in cache:
+                    hits += 1
+                    return cache[key]
                 misses += 1
                 call_gen = generation
 
             result = func(*args, **kwargs)
 
             if maxsize > 0 and ttl > 0:
-                expires_at = time.monotonic() + ttl
                 with lock:
                     if generation == call_gen:
-                        cache[key] = (expires_at, result)
-                        cache.move_to_end(key)
-                        while len(cache) > maxsize:
-                            cache.popitem(last=False)
+                        cache[key] = result
             return result
 
         def cache_clear() -> None:
             """
             -------------------------------------------------------
-            Cache clear helper.
+            Clear all entries and reset hit/miss statistics.
             -------------------------------------------------------
             """
             nonlocal hits, misses, generation
@@ -121,17 +115,14 @@ def ttl_cache(
         def cache_info() -> _CacheInfo:
             """
             -------------------------------------------------------
-            Cache info helper.
+            Return cache hit, miss, maxsize, and current live entry counts.
             -------------------------------------------------------
             Returns:
-               result - returned value (_CacheInfo)
+               result - namedtuple of cache statistics (_CacheInfo)
             -------------------------------------------------------
             """
             with lock:
-                now = time.monotonic()
-                expired = [k for k, (exp, _) in cache.items() if now >= exp]
-                for k in expired:
-                    del cache[k]
+                cache.expire()
                 return _CacheInfo(hits, misses, maxsize, len(cache))
 
         wrapper.cache_clear = cache_clear  # type: ignore[attr-defined]

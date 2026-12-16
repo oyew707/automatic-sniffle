@@ -9,6 +9,7 @@ __updated__ = "2026-12-15"
 """
 
 # Imports
+from enum import Enum
 import os
 from typing import Any
 from dotenv import load_dotenv
@@ -29,7 +30,7 @@ from app.db.repository import (
     normalize_uuid,
 )
 from app.db.repository.user_repo import track_user_listen
-from app.db.schema import LikeType, Song, normalize_lyrics
+from app.db.schema import LikeType, Song, meta_to_dict, normalize_lyrics
 from app.queue.sniffle_tasks import (
     enqueue_missing_tasks_for_song,
     enqueue_song_generation,
@@ -43,30 +44,30 @@ from app.server.schema import (
 from app.server.security import require_auth
 from app.utils.logger import get_logger
 
+
+class GenerationJobStatus(str, Enum):
+    """
+    -------------------------------------------------------
+    Status values for AI song generation queue jobs.
+    -------------------------------------------------------
+    """
+
+    PENDING = "pending"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+# Constants
 WD = os.getcwd()
 load_dotenv()
 logger = get_logger(__name__, "info")
 router = APIRouter()
-
-
-def _meta_to_dict(meta: Any) -> dict[str, Any]:
-    """
-    -------------------------------------------------------
-    Return a mutable dictionary copy of song metadata.
-    -------------------------------------------------------
-    Parameters:
-       meta - metadata model or dictionary (Any)
-    Returns:
-       result - returned value (dict[str, Any])
-    -------------------------------------------------------
-    """
-    if meta is None:
-        return {}
-    if isinstance(meta, dict):
-        return dict(meta)
-    if hasattr(meta, "model_dump"):
-        return meta.model_dump()
-    return dict(meta)
+DEFAULT_MAX_GENERATED_SONGS_PER_USER = 20
+_ACTIVE_GEN_STATUSES = {
+    GenerationJobStatus.PENDING.value,
+    GenerationJobStatus.PROCESSING.value,
+}
 
 
 def _rewrite_cover_art(song_id: Any, cover_art: Any) -> Any:
@@ -158,7 +159,7 @@ def get_song_metadata(song_id: str, request: Request):
         )
 
     _best_effort_enqueue_missing(res)
-    meta = _meta_to_dict(res.meta)
+    meta = meta_to_dict(res.meta)
     meta["lyrics"] = normalize_lyrics(meta.get("lyrics"))
     meta["cover_art"] = _rewrite_cover_art(res.song_id, meta.get("cover_art"))
     return meta
@@ -192,7 +193,7 @@ def get_song_cover(song_id: str):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
             )
-        meta = _meta_to_dict(song.meta)
+        meta = meta_to_dict(song.meta)
         cover_art = meta.get("cover_art")
         if not cover_art or not isinstance(cover_art, str):
             raise HTTPException(
@@ -354,7 +355,7 @@ def serialize_song_for_response(song: Any) -> dict[str, Any]:
     if isinstance(song, dict):
         data = dict(song)
         song_id = data.get("song_id")
-        meta = _meta_to_dict(data.get("meta"))
+        meta = meta_to_dict(data.get("meta"))
         if "cover_art" in meta:
             meta["cover_art"] = _rewrite_cover_art(song_id, meta.get("cover_art"))
         if meta.get("lyrics"):
@@ -362,7 +363,7 @@ def serialize_song_for_response(song: Any) -> dict[str, Any]:
         data["meta"] = meta
         return data
 
-    meta = _meta_to_dict(song.meta)
+    meta = meta_to_dict(song.meta)
     meta["cover_art"] = _rewrite_cover_art(song.song_id, meta.get("cover_art"))
     if meta.get("lyrics"):
         meta["lyrics"] = normalize_lyrics(meta.get("lyrics"))
@@ -388,11 +389,6 @@ def _format_generated_song(row: dict[str, Any]) -> dict[str, Any]:
     -------------------------------------------------------
     """
     return serialize_song_for_response(row)
-
-
-# Constants
-DEFAULT_MAX_GENERATED_SONGS_PER_USER = 20
-_ACTIVE_GEN_STATUSES = {"pending", "processing"}
 
 
 def _max_generated_songs_per_user() -> int:

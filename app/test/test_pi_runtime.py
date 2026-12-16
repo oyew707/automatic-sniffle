@@ -339,8 +339,9 @@ class TestPiRuntimeAndCleanup(unittest.TestCase):
         self.assertIn("pg_user:pg_secret@10.0.0.42:5439/dynamic_db", mock_engine.call_args.args[0])
         self.assertEqual(mock_boto.call_args.kwargs["endpoint_url"], "http://10.0.0.43:3905")
 
-        # 2. Monkeypatching module attributes still overrides env (test_db_repo.py compatibility)
-        with patch.dict(os.environ, env_fallback, clear=True), patch.object(
+        # 2. Monkeypatching module attributes applies when env var is unset
+        env_no_port = {k: v for k, v in env_fallback.items() if k != "RELDB_PORT"}
+        with patch.dict(os.environ, env_no_port, clear=True), patch.object(
             conn, "POSTGRES_PORT", "59999"
         ), patch.object(conn.psycopg2, "connect") as mock_connect_patched, patch.object(
             base_db, "POST_DB", "patched_db"
@@ -367,6 +368,23 @@ class TestPiRuntimeAndCleanup(unittest.TestCase):
             base_db.upsert_one("SELECT 1")
         for call in mock_get_conn.call_args_list:
             self.assertEqual(call.args[0], "runtime_sniffle")
+
+    def test_cors_allows_madebystein_subdomains(self):
+        from fastapi.testclient import TestClient
+        from app.setup_app import create_app
+
+        client = TestClient(create_app())
+        resp = client.options(
+            "/api/songs",
+            headers={
+                "Origin": "https://music.madebystein.dev",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        self.assertEqual(
+            resp.headers.get("access-control-allow-origin"),
+            "https://music.madebystein.dev",
+        )
 
 
 if __name__ == "__main__":

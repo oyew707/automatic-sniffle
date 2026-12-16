@@ -13,13 +13,15 @@ from __future__ import annotations
 
 import os
 import threading
-from typing import TYPE_CHECKING, Optional
+from typing import Any, Optional
 from urllib.parse import quote_plus
 
-from app.utils.logger import get_logger
-
-if TYPE_CHECKING:
+try:
     from homelab_queue import QueueClient
+except ImportError:
+    QueueClient = Any  # type: ignore[misc, assignment]
+
+from app.utils.logger import get_logger
 
 # Constants
 logger = get_logger(__name__, "info")

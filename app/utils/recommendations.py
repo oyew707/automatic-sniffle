@@ -4,7 +4,7 @@ Recommendation Engine
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
@@ -12,14 +12,11 @@ from __future__ import annotations
 
 # Imports
 import os
-from typing import TYPE_CHECKING, Sequence
+from typing import Any, Sequence
 from uuid import UUID
 import numpy as np
 from app.db.repository.song_repo import get_all_embeddings
 from app.utils.logger import get_logger
-
-if TYPE_CHECKING:
-    import torch
 
 # Constants
 logger = get_logger(__name__, "debug")
@@ -27,7 +24,7 @@ MERT_MODEL = "./app/models/audio_embedding_smaller/"
 BATCH_SIZE = 1
 
 
-def get_audio_embedding(audio_path: list[str]) -> list[torch.Tensor]:
+def get_audio_embedding(audio_path: list[str]) -> list[Any]:
     """
     -------------------------------------------------------
     Generates audio embeddings from an audio file using a pre-trained MERT model.

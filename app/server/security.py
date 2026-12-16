@@ -4,10 +4,11 @@ Authentication and request verification module for the Automatic Sniffle API.
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
+# Imports
 import os
 import threading
 import time
@@ -22,6 +23,7 @@ from starlette.datastructures import Headers
 from app.db.repository.base_db import normalize_user_id
 from app.utils.logger import get_logger
 
+# Constants
 logger = get_logger(__name__, "info")
 
 USER_CACHE_TTL_SECONDS = 300

@@ -4,7 +4,7 @@ Sets up the Backend Application and its API Endpoints
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
@@ -97,9 +97,9 @@ def create_app() -> FastAPI:
     logger.debug(f"Frontend host for CORS: {frontend_host}")
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"^https?:\/\/(localhost|127\.0\.0\.1|{0})(:\d{{1,5}})?$".format(
-            frontend_host
-        ),
+        allow_origin_regex=(
+            r"^https?:\/\/(localhost|127\.0\.0\.1|{0}|([a-zA-Z0-9-]+\.)*madebystein\.dev)(:\d{{1,5}})?$"
+        ).format(frontend_host),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

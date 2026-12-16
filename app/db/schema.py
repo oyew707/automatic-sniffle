@@ -4,18 +4,19 @@ Database Schema
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
 # Imports
+from dataclasses import dataclass
 import operator
 from pydantic import BaseModel
 import uuid
 from enum import Enum
 from datetime import datetime
 from sqlmodel import Field, SQLModel, Column, Float
-from typing import Annotated, Dict, Optional
+from typing import Annotated, Any, Dict, Iterator, Optional
 from sqlalchemy.dialects.postgresql import JSONB, ARRAY, UUID as PG_UUID
 
 # Constants
@@ -348,3 +349,67 @@ class UserListens(SQLModel, table=True):
     )
     target_type: LikeType = Field(..., primary_key=True)
     listen_count: Annotated[int, operator.add] = Field(default=1)
+
+
+class InvalidRangeError(ValueError):
+    """
+    -------------------------------------------------------
+    Raised when an HTTP Range header cannot be parsed or satisfied.
+    -------------------------------------------------------
+    """
+
+
+@dataclass
+class AudioStreamResult:
+    """
+    -------------------------------------------------------
+    Metadata and byte-chunk iterator for streaming an audio object from S3.
+    -------------------------------------------------------
+    """
+
+    chunks: Iterator[bytes]
+    media_type: str
+    content_length: int
+    total_size: int
+    start: int
+    end: int
+    is_partial: bool
+    filename: str
+
+
+def meta_to_dict(meta: Any) -> dict[str, Any]:
+    """
+    -------------------------------------------------------
+    Normalize a SongMetadata model, dictionary, or None into a plain dict copy.
+    -------------------------------------------------------
+    Parameters:
+       meta - metadata model or dictionary (Any)
+    Returns:
+       result - plain dictionary copy of metadata fields (dict[str, Any])
+    -------------------------------------------------------
+    """
+    if meta is None:
+        return {}
+    if isinstance(meta, dict):
+        return dict(meta)
+    if hasattr(meta, "model_dump"):
+        return meta.model_dump()
+    return dict(meta)
+
+
+def has_valid_embedding(audio_embedding: Optional[list[float]]) -> bool:
+    """
+    -------------------------------------------------------
+    Return True when an embedding vector is present, non-empty, and non-zero.
+    -------------------------------------------------------
+    Parameters:
+       audio_embedding - audio embedding vector (Optional[list[float]])
+    Returns:
+       result - True if embedding has at least one non-zero value (bool)
+    -------------------------------------------------------
+    """
+    return (
+        audio_embedding is not None
+        and len(audio_embedding) > 0
+        and any(v != 0 for v in audio_embedding)
+    )

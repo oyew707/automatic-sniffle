@@ -4,7 +4,7 @@ Connections to databases and object storage
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
-__updated__ = \"2026-12-15\"
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
@@ -22,35 +22,10 @@ from app.utils.logger import get_logger
 # Constants
 logger = get_logger(__name__, "info")
 DEFAULT_POSTGRES_DB = "automatic_sniffle"
-POSTGRES_HOST = os.getenv("RELDB_HOST", "localhost")
+POSTGRES_HOST = os.getenv("RELDB_HOST", "phantomtroupe.local")
 POSTGRES_PORT = os.getenv("RELDB_PORT", "5432")
-OBJSTORE_HOST = os.getenv("OBJSTORE_HOST", "localhost")
+OBJSTORE_HOST = os.getenv("OBJSTORE_HOST", "phantomtroupe.local")
 OBJSTORE_PORT = os.getenv("OBJSTORE_PORT", "3900")
-_INITIAL_POSTGRES_HOST = POSTGRES_HOST
-_INITIAL_POSTGRES_PORT = POSTGRES_PORT
-_INITIAL_OBJSTORE_HOST = OBJSTORE_HOST
-_INITIAL_OBJSTORE_PORT = OBJSTORE_PORT
-
-
-def _resolve_setting(
-    current_val: str, initial_val: str, env_var: str, default: str
-) -> str:
-    """
-    -------------------------------------------------------
-    Honor monkeypatched module attributes, else resolve dynamically from env.
-    -------------------------------------------------------
-    Parameters:
-       current_val - current val (str)
-       initial_val - initial val (str)
-       env_var - env var (str)
-       default - fallback value when the field is absent (str)
-    Returns:
-       result - returned value (str)
-    -------------------------------------------------------
-    """
-    if current_val != initial_val:
-        return current_val
-    return os.getenv(env_var) or default
 
 
 def _get_postgres_credentials() -> tuple[str, str]:
@@ -82,8 +57,8 @@ def get_postgres_conn(db: Optional[str] = None) -> psycopg2.extensions.connectio
     """
     db = db or os.getenv("POSTGRES_DB") or DEFAULT_POSTGRES_DB
     username, password = _get_postgres_credentials()
-    host = _resolve_setting(POSTGRES_HOST, _INITIAL_POSTGRES_HOST, "RELDB_HOST", "localhost")
-    port = _resolve_setting(POSTGRES_PORT, _INITIAL_POSTGRES_PORT, "RELDB_PORT", "5432")
+    host = os.getenv("RELDB_HOST") or POSTGRES_HOST
+    port = os.getenv("RELDB_PORT") or POSTGRES_PORT
     logger.info(
         f"Connecting to PostgreSQL database '{db}' at {host}:{port} with user '{username}'."
     )
@@ -109,8 +84,8 @@ def get_postgres_engine(db: Optional[str] = None) -> Engine:
     """
     db = db or os.getenv("POSTGRES_DB") or DEFAULT_POSTGRES_DB
     username, password = _get_postgres_credentials()
-    host = _resolve_setting(POSTGRES_HOST, _INITIAL_POSTGRES_HOST, "RELDB_HOST", "localhost")
-    port = _resolve_setting(POSTGRES_PORT, _INITIAL_POSTGRES_PORT, "RELDB_PORT", "5432")
+    host = os.getenv("RELDB_HOST") or POSTGRES_HOST
+    port = os.getenv("RELDB_PORT") or POSTGRES_PORT
 
     engine = create_engine(
         f"postgresql://{quote_plus(username)}:{quote_plus(password)}@{host}:{port}/{db}"
@@ -135,8 +110,8 @@ def get_s3_client() -> boto3.client:
     assert secret_key is not None, "Please set secret key to AWS_SECRET_ACCESS_KEY env variable"
     assert region is not None, "Please set region to AWS_DEFAULT_REGION env variable"
 
-    host = _resolve_setting(OBJSTORE_HOST, _INITIAL_OBJSTORE_HOST, "OBJSTORE_HOST", "localhost")
-    port = _resolve_setting(OBJSTORE_PORT, _INITIAL_OBJSTORE_PORT, "OBJSTORE_PORT", "3900")
+    host = os.getenv("OBJSTORE_HOST") or OBJSTORE_HOST
+    port = os.getenv("OBJSTORE_PORT") or OBJSTORE_PORT
 
     s3_client = boto3.client(
         "s3",
