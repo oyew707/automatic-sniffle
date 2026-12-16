@@ -224,8 +224,13 @@ export function isAiGeneratedSong(
 }
 
 /**
+ * -------------------------------------------------------
  * Derive missing enrichment tasks from an AdminSongRecord when the server
- * omits an explicit `missing_tasks` array.
+ * omits an explicit missing_tasks array.
+ * -------------------------------------------------------
+ * @param record - Catalog admin song record (AdminSongRecord)
+ * @returns List of missing enrichment task names (EnrichmentTask[])
+ * -------------------------------------------------------
  */
 export function missingTasksFor(record: AdminSongRecord): EnrichmentTask[] {
   if (Array.isArray(record.missing_tasks)) {

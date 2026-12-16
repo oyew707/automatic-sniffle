@@ -1,5 +1,14 @@
-"""Unit tests for POST /api/songs/generate and GET /api/songs/generated."""
+"""
+-------------------------------------------------------
+Unit tests for POST /api/songs/generate and GET /api/songs/generated
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 from datetime import datetime, timezone
 from enum import Enum
 import unittest

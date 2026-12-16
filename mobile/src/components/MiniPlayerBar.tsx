@@ -1,10 +1,14 @@
 /**
  * -------------------------------------------------------
- * Floating Glass Mini-Player Bar
- * Anchored above NativeTabs; tapping opens the Now Playing modal sheet
+ * Floating Glass Mini-Player Bar anchored above NativeTabs
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

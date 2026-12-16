@@ -1,10 +1,14 @@
 /**
  * -------------------------------------------------------
  * Admin Catalog Page — Upload, Batch Pairing, Enrichment & Metadata CRUD
- * Surface mode: Operate (scan-first density, inline progressive disclosure)
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import {
@@ -51,6 +55,7 @@ interface BatchPair {
   cover?: File;
 }
 
+// Constants
 const AUDIO_EXT_RE = /\.(flac|mp3|wav|m4a)$/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp)$/i;
 const INFO_JSON_RE = /\.info\.json$/i;
@@ -66,6 +71,14 @@ const ENRICHMENT_PILLS: Array<{
   { task: 'get_audio_features', label: 'Audio', readyKey: 'has_audio_features' },
 ];
 
+/**
+ * -------------------------------------------------------
+ * Format a duration in seconds as "m:ss".
+ * -------------------------------------------------------
+ * @param seconds - Track duration in seconds (number | undefined)
+ * @returns Formatted duration string or em-dash (string)
+ * -------------------------------------------------------
+ */
 function formatDuration(seconds?: number): string {
   if (!seconds || seconds <= 0) return '—';
   const m = Math.floor(seconds / 60);
@@ -73,17 +86,41 @@ function formatDuration(seconds?: number): string {
   return `${m}:${s}`;
 }
 
+/**
+ * -------------------------------------------------------
+ * Format a byte count into human-readable B / KB / MB units.
+ * -------------------------------------------------------
+ * @param bytes - File size in bytes (number)
+ * @returns Formatted size string (string)
+ * -------------------------------------------------------
+ */
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * -------------------------------------------------------
+ * Extract the filename stem, stripping compound .info.json suffixes.
+ * -------------------------------------------------------
+ * @param filename - Original uploaded filename (string)
+ * @returns Stem used to pair audio, metadata, and cover files (string)
+ * -------------------------------------------------------
+ */
 function getFileStem(filename: string): string {
   if (INFO_JSON_RE.test(filename)) return filename.replace(INFO_JSON_RE, '');
   return filename.replace(/\.[^.]+$/, '');
 }
 
+/**
+ * -------------------------------------------------------
+ * Pair batch-selected audio files with matching .info.json and cover images.
+ * -------------------------------------------------------
+ * @param files - Selected File objects from folder/multi-file picker (File[])
+ * @returns Sorted list of paired upload entries (BatchPair[])
+ * -------------------------------------------------------
+ */
 function pairBatchFiles(files: File[]): BatchPair[] {
   const byStem = new Map<string, { audio?: File; infoJson?: File; cover?: File }>();
 
@@ -116,6 +153,14 @@ function pairBatchFiles(files: File[]): BatchPair[] {
   return pairs.sort((a, b) => a.audio.name.localeCompare(b.audio.name));
 }
 
+/**
+ * -------------------------------------------------------
+ * Admin catalog management view for uploading, editing, deleting,
+ * and monitoring enrichment health of songs.
+ * -------------------------------------------------------
+ * @returns The rendered AdminPage component (JSX.Element)
+ * -------------------------------------------------------
+ */
 export function AdminPage() {
   const { getToken } = useAuth();
 

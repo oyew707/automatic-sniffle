@@ -1,10 +1,15 @@
 /**
  * -------------------------------------------------------
- * Realistic offline mock fixtures for Sniffle iOS App
- * Uses 3 bespoke Nano Banana 3 covers in mobile/assets/covers/
+ * Offline mock fixtures for Sniffle iOS App
+ * Uses 3 Nano Banana 3 covers in mobile/assets/covers/
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import {
   AI_ARTIST_NAME,
   type GeneratedFeedResponse,

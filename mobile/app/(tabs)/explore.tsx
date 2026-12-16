@@ -1,9 +1,14 @@
 /**
  * -------------------------------------------------------
- * Explore Screen — Mood-based Stable Audio Generator + Genres
+ * Explore Screen — Mood-based Stable Audio Generator & Genres
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,

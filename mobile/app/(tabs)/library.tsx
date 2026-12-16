@@ -1,9 +1,14 @@
 /**
  * -------------------------------------------------------
- * Library Screen — Playlists, Liked Songs, and Live Pi / Offline Mock Switcher
+ * Library Screen — Playlists, Liked Songs & Server Connection Switcher
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

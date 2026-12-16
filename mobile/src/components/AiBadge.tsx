@@ -1,3 +1,14 @@
+/**
+ * -------------------------------------------------------
+ * AI Generated Indicator Badge for Mobile Tracks & Player
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
+ * -------------------------------------------------------
+ */
+
+// Imports
 import { StyleSheet, Text, View } from 'react-native';
 import { Sparkles } from 'lucide-react-native';
 import { colors, radii } from '../theme/tokens';

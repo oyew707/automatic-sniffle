@@ -3,8 +3,13 @@
  * Sniffle Mobile Design Tokens
  * Exact parity with frontend/src/App.css (Dark Zinc-950 + Violet-500)
  * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
+ * -------------------------------------------------------
  */
 
+// Constants
 export const colors = {
   bg: '#09090b',
   surface: '#18181b',

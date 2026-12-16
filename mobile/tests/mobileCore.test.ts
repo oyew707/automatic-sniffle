@@ -1,3 +1,14 @@
+/**
+ * -------------------------------------------------------
+ * Unit tests for Sniffle Mobile types, API client, quota cap & player store
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
+ * -------------------------------------------------------
+ */
+
+// Imports
 import { describe, expect, test, beforeEach, afterEach, jest } from '@jest/globals';
 
 jest.mock('expo-audio', () => ({

@@ -1,9 +1,14 @@
 /**
  * -------------------------------------------------------
- * Generated Tab — Active Stable Audio Queue Jobs + Completed Sniffle AI Tracks
+ * Generated Tab — Active Queue Jobs, Quota & Completed Sniffle AI Tracks
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

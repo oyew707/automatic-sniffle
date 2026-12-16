@@ -1,3 +1,14 @@
+/**
+ * -------------------------------------------------------
+ * Track Artwork Component with Local, Remote & Fallback States
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
+ * -------------------------------------------------------
+ */
+
+// Imports
 import { Image, StyleSheet, View } from 'react-native';
 import { Music } from 'lucide-react-native';
 import { colors, radii } from '../theme/tokens';

@@ -4,9 +4,11 @@ API Router for Song-related endpoints
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
+# Imports
 import os
 from typing import Any
 from dotenv import load_dotenv
@@ -333,12 +335,23 @@ def _format_generated_song(row: dict[str, Any]) -> dict[str, Any]:
     return serialize_song_for_response(row)
 
 
+# Constants
 DEFAULT_MAX_GENERATED_SONGS_PER_USER = 20
 _ACTIVE_GEN_STATUSES = {"pending", "processing"}
 
 
 def _max_generated_songs_per_user() -> int:
-    """Return the per-user cap on AI-generated tracks (env MAX_GENERATED_SONGS_PER_USER)."""
+    """
+    -------------------------------------------------------
+    Return the per-user cap on AI-generated tracks from the
+    MAX_GENERATED_SONGS_PER_USER environment variable.
+    -------------------------------------------------------
+    Parameters:
+       None
+    Returns:
+       limit - maximum AI-generated tracks allowed per user (int >= 1)
+    -------------------------------------------------------
+    """
     raw = os.getenv("MAX_GENERATED_SONGS_PER_USER", str(DEFAULT_MAX_GENERATED_SONGS_PER_USER))
     try:
         return max(1, int(raw))
@@ -347,7 +360,17 @@ def _max_generated_songs_per_user() -> int:
 
 
 def _count_active_jobs(jobs: list[Any]) -> int:
-    """Count pending/processing generation jobs (failed jobs do not consume quota)."""
+    """
+    -------------------------------------------------------
+    Count pending or processing generation jobs for quota checks.
+    Failed jobs do not consume a user's generation quota.
+    -------------------------------------------------------
+    Parameters:
+       jobs - list of generation job dicts or objects (list[Any])
+    Returns:
+       count - number of active pending/processing jobs (int >= 0)
+    -------------------------------------------------------
+    """
     count = 0
     for job in jobs:
         raw_status = job.get("status") if isinstance(job, dict) else getattr(job, "status", None)
@@ -358,7 +381,17 @@ def _count_active_jobs(jobs: list[Any]) -> int:
 
 
 def _user_generation_usage(user_id: str) -> tuple[int, int]:
-    """Return (used, limit) across completed generated tracks and active queued jobs."""
+    """
+    -------------------------------------------------------
+    Compute a user's current AI generation usage across completed
+    tracks and active queued/processing jobs.
+    -------------------------------------------------------
+    Parameters:
+       user_id - authenticated Clerk user identifier (str)
+    Returns:
+       usage - tuple of (used_count, max_limit) (tuple[int, int])
+    -------------------------------------------------------
+    """
     limit = _max_generated_songs_per_user()
     songs = get_generated_songs_for_user(user_id) or []
     try:
@@ -378,7 +411,18 @@ def generate_song(
     body: GenerateSongRequest,
     user_id: str = Depends(require_auth),
 ):
-    """Enqueue an on-demand AI song generation job for the signed-in user."""
+    """
+    -------------------------------------------------------
+    Enqueue an on-demand AI song generation job for the signed-in user
+    after verifying the per-user generation cap.
+    -------------------------------------------------------
+    Parameters:
+       body - mood prompt and optional target duration (GenerateSongRequest)
+       user_id - authenticated user identifier from Clerk (str)
+    Returns:
+       response - queued job metadata (GenerateSongResponse)
+    -------------------------------------------------------
+    """
     try:
         used, limit = _user_generation_usage(user_id)
     except Exception as exc:
@@ -439,7 +483,17 @@ def generate_song(
     response_model=GeneratedFeedResponse,
 )
 def get_generated_songs(user_id: str = Depends(require_auth)):
-    """Return the signed-in user's generated songs and active/failed generation jobs."""
+    """
+    -------------------------------------------------------
+    Return the signed-in user's completed AI-generated tracks,
+    active/failed generation jobs, and remaining generation quota.
+    -------------------------------------------------------
+    Parameters:
+       user_id - authenticated user identifier from Clerk (str)
+    Returns:
+       feed - user's generated songs, jobs, limit, and remaining quota (GeneratedFeedResponse)
+    -------------------------------------------------------
+    """
     try:
         rows = get_generated_songs_for_user(user_id)
     except Exception as exc:

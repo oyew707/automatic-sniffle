@@ -1,10 +1,14 @@
 /**
  * -------------------------------------------------------
- * Home Screen — Translates reference mockup layout into Sniffle Dark Zinc-950 + Violet-500
- * Sections: Personal greeting, 2-col Recently Played, Horizontal Trending Now, Songs of the Week
+ * Home Screen — Greeting, Recently Played, Trending Now, Songs of the Week
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { useEffect, useState } from 'react';
 import {
   Image,

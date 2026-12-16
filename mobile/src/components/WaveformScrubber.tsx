@@ -2,10 +2,13 @@
  * -------------------------------------------------------
  * Interactive Waveform Scrubber (Reanimated 4 + Gesture Handler)
  * -------------------------------------------------------
- * Gate: Direct manipulation (finger on element) -> UI-thread Gesture.Pan + Tap
- * Rules: .get()/.set(), scheduleOnRN on commit only, Haptics.selectionAsync on commit
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
+ * -------------------------------------------------------
  */
 
+// Imports
 import { useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';

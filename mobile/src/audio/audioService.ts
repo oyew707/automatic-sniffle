@@ -2,14 +2,13 @@
  * -------------------------------------------------------
  * Background & Lock-Screen Audio Service (iOS AVAudioSession + expo-audio)
  * -------------------------------------------------------
- * - Configures iOS playback audio session (`playsInSilentMode`, `shouldPlayInBackground`)
- *   so audio continues smoothly when the iPhone screen is locked.
- * - Streams from Phase 1's Range-capable `/api/stream/{song_id}?token=<jwt>` endpoint.
- * - Pre-warms the next track's initial byte range (~15s before end) for gapless transitions.
- * - In offline mock mode (`useMockMode`), runs a lightweight 250ms playback clock so
- *   progress rings, waveform scrubbers, and skip controls work smoothly without a Pi server.
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
+ * -------------------------------------------------------
  */
 
+// Imports
 import { setAudioModeAsync, createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { buildStreamUrl, getUseMockData } from '../api/client';
 import type { Song } from '../types';

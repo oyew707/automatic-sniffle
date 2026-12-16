@@ -3,8 +3,13 @@
  * In-memory mock catalog & AI generation fixtures for offline preview
  * Enabled only when VITE_USE_MOCK_DATA=true
  * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
+ * -------------------------------------------------------
  */
 
+// Imports
 import type {
   AdminBatchUploadResult,
   AdminDeleteResult,
@@ -29,10 +34,7 @@ import type {
 } from './types';
 import { AI_ARTIST_NAME, missingTasksFor } from './types';
 
-/**
- * Minimal valid 1-second silent PCM WAV data URI so HTML5 AudioPlayer
- * does not 404 when previewing with VITE_USE_MOCK_DATA=true.
- */
+// Constants
 export const MOCK_AUDIO_DATA_URL =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 

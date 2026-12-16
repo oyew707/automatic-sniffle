@@ -387,11 +387,28 @@ export async function getLyrics(songId: string): Promise<LyricLine[]> {
 
 // ── Phase 1 AI Generation APIs ──────────────────────────────────
 
+/**
+ * -------------------------------------------------------
+ * Enqueue an on-demand AI song generation job for a mood prompt.
+ * -------------------------------------------------------
+ * @param payload - Mood prompt and optional duration_seconds (GenerateSongPayload)
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns Queued generation job metadata (Promise<GenerateSongResponse>)
+ * -------------------------------------------------------
+ */
 export function generateSong(payload: GenerateSongPayload, authtoken: string): Promise<GenerateSongResponse> {
     if (USE_MOCK_DATA) return Promise.resolve(mockGenerateSong(payload));
     return mutateJSON<GenerateSongResponse>('/api/songs/generate', 'POST', authtoken, payload);
 }
 
+/**
+ * -------------------------------------------------------
+ * Fetch the signed-in user's completed AI songs, active jobs, and quota.
+ * -------------------------------------------------------
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns Generated feed response (Promise<GeneratedFeedResponse>)
+ * -------------------------------------------------------
+ */
 export function getGeneratedFeed(authtoken: string): Promise<GeneratedFeedResponse> {
     if (USE_MOCK_DATA) return Promise.resolve(mockGetGeneratedFeed());
     return getJSON<GeneratedFeedResponse>('/api/songs/generated', authtoken);
@@ -399,26 +416,70 @@ export function getGeneratedFeed(authtoken: string): Promise<GeneratedFeedRespon
 
 // ── Phase 1 Admin Catalog APIs ──────────────────────────────────
 
+/**
+ * -------------------------------------------------------
+ * Check whether the signed-in user has admin privileges.
+ * -------------------------------------------------------
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns Admin status and user ID (Promise<AdminMeResponse>)
+ * -------------------------------------------------------
+ */
 export function getAdminMe(authtoken: string): Promise<AdminMeResponse> {
     if (USE_MOCK_DATA) return Promise.resolve(mockGetAdminMe());
     return getJSON<AdminMeResponse>('/api/admin/me', authtoken);
 }
 
+/**
+ * -------------------------------------------------------
+ * Retrieve all catalog tracks with enrichment status for admin management.
+ * -------------------------------------------------------
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns List of admin song records (Promise<AdminSongRecord[]>)
+ * -------------------------------------------------------
+ */
 export function getAdminSongs(authtoken: string): Promise<AdminSongRecord[]> {
     if (USE_MOCK_DATA) return Promise.resolve(mockGetAdminSongs());
     return getJSON<AdminSongRecord[]>('/api/admin/songs', authtoken);
 }
 
+/**
+ * -------------------------------------------------------
+ * Upload a single audio track with optional cover, .info.json, and overrides.
+ * -------------------------------------------------------
+ * @param formData - Multipart form payload (FormData)
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns Created song and enqueued enrichment tasks (Promise<AdminUploadResult>)
+ * -------------------------------------------------------
+ */
 export function uploadAdminSong(formData: FormData, authtoken: string): Promise<AdminUploadResult> {
     if (USE_MOCK_DATA) return Promise.resolve(mockUploadAdminSong(formData));
     return mutateFormData<AdminUploadResult>('/api/admin/songs', formData, authtoken);
 }
 
+/**
+ * -------------------------------------------------------
+ * Upload a batch of paired audio, metadata, and cover art files.
+ * -------------------------------------------------------
+ * @param formData - Multipart form payload containing files (FormData)
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns Per-file succeeded and failed upload results (Promise<AdminBatchUploadResult>)
+ * -------------------------------------------------------
+ */
 export function uploadAdminSongsBatch(formData: FormData, authtoken: string): Promise<AdminBatchUploadResult> {
     if (USE_MOCK_DATA) return Promise.resolve(mockUploadAdminSongsBatch(formData));
     return mutateFormData<AdminBatchUploadResult>('/api/admin/songs/batch', formData, authtoken);
 }
 
+/**
+ * -------------------------------------------------------
+ * Update metadata fields on an existing catalog track.
+ * -------------------------------------------------------
+ * @param songId - Target song identifier (string)
+ * @param payload - Partial metadata update fields (AdminUpdateSongPayload)
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns Updated song record (Promise<Song>)
+ * -------------------------------------------------------
+ */
 export function updateAdminSong(
     songId: string,
     payload: AdminUpdateSongPayload,
@@ -428,11 +489,30 @@ export function updateAdminSong(
     return mutateJSON<Song>(`/api/admin/songs/${songId}`, 'PATCH', authtoken, payload);
 }
 
+/**
+ * -------------------------------------------------------
+ * Permanently delete a song from the catalog and object store.
+ * -------------------------------------------------------
+ * @param songId - Target song identifier (string)
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns Deletion confirmation and removed S3 keys (Promise<AdminDeleteResult>)
+ * -------------------------------------------------------
+ */
 export function deleteAdminSong(songId: string, authtoken: string): Promise<AdminDeleteResult> {
     if (USE_MOCK_DATA) return Promise.resolve(mockDeleteAdminSong(songId));
     return mutateJSON<AdminDeleteResult>(`/api/admin/songs/${songId}`, 'DELETE', authtoken);
 }
 
+/**
+ * -------------------------------------------------------
+ * Re-enqueue missing or specified enrichment tasks for a single song.
+ * -------------------------------------------------------
+ * @param songId - Target song identifier (string)
+ * @param tasks - Optional explicit task list, or null for all missing (string[] | null)
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns Enqueued task names (Promise<AdminRequeueResult>)
+ * -------------------------------------------------------
+ */
 export function requeueAdminSong(
     songId: string,
     tasks: string[] | null,
@@ -443,6 +523,14 @@ export function requeueAdminSong(
     return mutateJSON<AdminRequeueResult>(`/api/admin/songs/${songId}/requeue`, 'POST', authtoken, body);
 }
 
+/**
+ * -------------------------------------------------------
+ * Scan the entire catalog and enqueue all missing enrichment tasks.
+ * -------------------------------------------------------
+ * @param authtoken - Clerk JWT bearer token (string)
+ * @returns Scan counts and per-task totals (Promise<AdminScanMissingResult>)
+ * -------------------------------------------------------
+ */
 export function scanMissingEnrichments(authtoken: string): Promise<AdminScanMissingResult> {
     if (USE_MOCK_DATA) return Promise.resolve(mockScanMissingEnrichments());
     return mutateJSON<AdminScanMissingResult>('/api/admin/songs/scan-missing', 'POST', authtoken);

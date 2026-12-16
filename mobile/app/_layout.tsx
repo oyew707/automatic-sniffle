@@ -1,10 +1,14 @@
 /**
  * -------------------------------------------------------
- * Root Expo Router Layout
- * Wraps the app in GestureHandlerRootView, SafeAreaProvider, and optional ClerkProvider
+ * Root Expo Router Layout (GestureHandler, SafeArea, ClerkProvider)
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';

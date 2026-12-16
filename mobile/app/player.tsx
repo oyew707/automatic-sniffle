@@ -1,11 +1,14 @@
 /**
  * -------------------------------------------------------
- * Now Playing Modal Sheet — Translates reference mockup into Dark Zinc-950 + Violet-500
- * Features: Rounded-square SVG progress ring around artwork, AI Generated badge,
- * interactive waveform scrubber, haptics transport bar, and compact "Next up" card.
+ * Now Playing Modal Sheet — Progress Ring, AI Badge, Waveform & Next Up
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';

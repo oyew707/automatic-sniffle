@@ -1,10 +1,14 @@
 /**
  * -------------------------------------------------------
- * Native iOS Liquid Glass Tab Bar (UITabBarController via Expo Router NativeTabs)
- * Automatically inherits iOS 26 Liquid Glass translucent tab bar chrome
+ * Native iOS Liquid Glass Tab Bar (Expo Router NativeTabs)
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { View, StyleSheet } from 'react-native';
 import { NativeTabs, Icon, Label } from 'expo-router/unstable-native-tabs';
 import { MiniPlayerBar } from '../../src/components/MiniPlayerBar';

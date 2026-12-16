@@ -1,10 +1,14 @@
 /**
  * -------------------------------------------------------
- * Shared domain types for Sniffle iOS App
- * Mirrors Phase 1 FastAPI schemas and Phase 2 web types
+ * Shared domain types and helpers for Sniffle iOS App
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import type { ImageSourcePropType } from 'react-native';
 
 export interface SongMetadata {
@@ -76,8 +80,17 @@ export interface GenerateSongResponse {
   created_at?: string | null;
 }
 
+// Constants
 export const AI_ARTIST_NAME = 'Sniffle AI';
 
+/**
+ * -------------------------------------------------------
+ * Determine whether a song was produced by Sniffle's AI pipeline.
+ * -------------------------------------------------------
+ * @param song - Song-like object to inspect (Partial<Song> | null | undefined)
+ * @returns True if the song should display the AI Generated indicator (boolean)
+ * -------------------------------------------------------
+ */
 export function isAiGeneratedSong(
   song: (Partial<Song> & { meta?: Partial<SongMetadata> | null }) | null | undefined,
 ): boolean {
@@ -88,6 +101,14 @@ export function isAiGeneratedSong(
   );
 }
 
+/**
+ * -------------------------------------------------------
+ * Format a duration in seconds as "m:ss".
+ * -------------------------------------------------------
+ * @param seconds - Elapsed or total duration in seconds (number)
+ * @returns Formatted timestamp string (string)
+ * -------------------------------------------------------
+ */
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
   const m = Math.floor(seconds / 60);

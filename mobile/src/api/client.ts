@@ -1,10 +1,15 @@
 /**
  * -------------------------------------------------------
  * Sniffle Mobile API Client
- * Cleanly toggles between offline mock data and live Raspberry Pi FastAPI
+ * Toggles cleanly between offline mock fixtures and live FastAPI
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { API_BASE_URL, DEFAULT_USE_MOCK_DATA } from '../config/env';
 import {
   enqueueMockGeneration,
@@ -38,8 +43,13 @@ export function setApiBaseUrl(url: string): void {
 }
 
 /**
- * Streaming endpoint URL with optional Clerk JWT query token for native AVPlayer
- * (matches Phase 1's stream-scoped `?token=` + HTTP Range 206 support).
+ * -------------------------------------------------------
+ * Build the Range-capable streaming URL for a song with optional JWT token.
+ * -------------------------------------------------------
+ * @param songId - Unique song identifier (string)
+ * @param authToken - Optional Clerk JWT token for native AVPlayer (string | null)
+ * @returns Full streaming endpoint URL (string)
+ * -------------------------------------------------------
  */
 export function buildStreamUrl(songId: string, authToken?: string | null): string {
   const base = `${activeBaseUrl}/api/stream/${songId}`;

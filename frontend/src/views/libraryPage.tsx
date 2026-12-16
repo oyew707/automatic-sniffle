@@ -244,6 +244,14 @@ const JOB_STATUS_LABELS: Record<GeneratedJob['status'], string> = {
   failed: 'Failed',
 };
 
+/**
+ * -------------------------------------------------------
+ * Generated Songs Panel — displays active generation jobs,
+ * completed Sniffle AI tracks, and remaining generation quota.
+ * -------------------------------------------------------
+ * @returns The rendered GeneratedSongsPanel component (JSX.Element)
+ * -------------------------------------------------------
+ */
 function GeneratedSongsPanel() {
   const { getToken } = useAuth();
   const { setActiveView } = usePlayerStore();

@@ -1,3 +1,14 @@
+/**
+ * -------------------------------------------------------
+ * Unit tests for player AI badges, auth streaming, and next-track preloading
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
+ * -------------------------------------------------------
+ */
+
+// Imports
 import { jest, test, describe, beforeEach } from '@jest/globals';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';

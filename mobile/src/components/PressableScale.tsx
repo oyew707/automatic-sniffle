@@ -1,12 +1,14 @@
 /**
  * -------------------------------------------------------
- * PressableScale — animate-expo press feedback primitive
+ * PressableScale — UI-thread press feedback primitive (120ms, scale 0.97)
  * -------------------------------------------------------
- * Gate: Tens of times/day -> near-imperceptible 120ms, scale 0.97
- * Tool: Reanimated CSS transition (UI thread, zero shared values)
- * Reduced motion: drops scale, keeps subtle opacity feedback
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
+ * -------------------------------------------------------
  */
 
+// Imports
 import { useState, type ReactNode } from 'react';
 import {
   Pressable,

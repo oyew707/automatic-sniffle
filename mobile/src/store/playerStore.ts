@@ -1,10 +1,15 @@
 /**
  * -------------------------------------------------------
  * Global Mobile Player Store (Zustand)
- * Manages playback state, queue, shuffle/repeat, likes, and mock/live API mode
+ * Manages playback state, queue, shuffle/repeat, likes, and API mode
+ * -------------------------------------------------------
+ * Author:  Einstein Oyewole
+ * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-15"
  * -------------------------------------------------------
  */
 
+// Imports
 import { create } from 'zustand';
 import {
   getApiBaseUrl,
