@@ -4,6 +4,7 @@ Authentication and request verification module for the Automatic Sniffle API.
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
+__updated__ = \"2026-12-15\"
 -------------------------------------------------------
 """
 

@@ -1,5 +1,14 @@
-"""Lightweight audio tag & .info.json metadata extraction using mutagen (no librosa/torch)."""
+"""
+-------------------------------------------------------
+Lightweight audio tag & .info.json metadata extraction using mutagen
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 from __future__ import annotations
 
 import base64
@@ -14,7 +23,7 @@ from typing import Any, Optional
 import mutagen
 from mutagen.flac import Picture
 
-
+# Constants
 _IMAGE_MIME_EXTENSIONS: dict[str, str] = {
     "image/png": ".png",
     "image/jpeg": ".jpg",

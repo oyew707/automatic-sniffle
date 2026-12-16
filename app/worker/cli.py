@@ -1,5 +1,14 @@
-"""Capable-machine worker CLI runner backed by homelab_queue.QueueClient."""
+"""
+-------------------------------------------------------
+Capable-machine worker CLI runner backed by homelab_queue.QueueClient
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 from __future__ import annotations
 
 import argparse

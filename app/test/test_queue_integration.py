@@ -1,5 +1,14 @@
-"""Unit tests for homelab-queue client wiring and granular Sniffle task detection."""
+"""
+-------------------------------------------------------
+Unit tests for homelab-queue client wiring and granular Sniffle task detection
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 import os
 import sys
 import unittest

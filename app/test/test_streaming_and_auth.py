@@ -1,5 +1,14 @@
-"""Unit tests for Clerk auth dependencies, open signed-in streaming, and HTTP 206 Range support."""
+"""
+-------------------------------------------------------
+Unit tests for Clerk auth dependencies, open signed-in streaming, and HTTP Range
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 import os
 import time
 import unittest

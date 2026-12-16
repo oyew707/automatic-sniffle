@@ -1,5 +1,14 @@
-"""Task handlers for Automatic Sniffle's capable-machine homelab-queue worker."""
+"""
+-------------------------------------------------------
+Task handlers for Automatic Sniffle's capable-machine homelab-queue worker
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 from __future__ import annotations
 
 from contextlib import contextmanager

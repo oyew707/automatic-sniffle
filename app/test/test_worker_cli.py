@@ -1,5 +1,14 @@
-"""Unit tests for capable-machine worker CLI and all 6 task handlers (zero ML weights loaded)."""
+"""
+-------------------------------------------------------
+Unit tests for capable-machine worker CLI and all 6 task handlers
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 from datetime import date
 import os
 import sys

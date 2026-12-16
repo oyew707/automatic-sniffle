@@ -1,5 +1,14 @@
-"""Unit tests verifying Raspberry Pi lightweight runtime, DB defaults, and bug fixes."""
+"""
+-------------------------------------------------------
+Unit tests verifying Raspberry Pi lightweight runtime, DB defaults, and fixes
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 import ast
 import inspect
 import os

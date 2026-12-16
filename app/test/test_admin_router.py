@@ -1,5 +1,14 @@
-"""Unit tests for audio tag extraction and Admin song management endpoints."""
+"""
+-------------------------------------------------------
+Unit tests for audio tag extraction and Admin song management endpoints
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 import ast
 import io
 import json

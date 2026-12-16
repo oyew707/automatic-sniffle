@@ -346,8 +346,6 @@ def _max_generated_songs_per_user() -> int:
     Return the per-user cap on AI-generated tracks from the
     MAX_GENERATED_SONGS_PER_USER environment variable.
     -------------------------------------------------------
-    Parameters:
-       None
     Returns:
        limit - maximum AI-generated tracks allowed per user (int >= 1)
     -------------------------------------------------------

@@ -1,5 +1,14 @@
-"""Repository package re-exporting database and storage helpers."""
+"""
+-------------------------------------------------------
+Repository package re-exporting database and storage helpers
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 from .artist_repo import (
     AI_ARTIST_NAME,
     AI_ARTIST_USERNAME,

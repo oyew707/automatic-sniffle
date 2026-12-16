@@ -1,5 +1,14 @@
-"""Granular Sniffle queue task constants, missing-enrichment detector, and helpers."""
+"""
+-------------------------------------------------------
+Granular Sniffle queue task constants, missing-enrichment detector, and helpers
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 from __future__ import annotations
 
 from typing import Any, Optional
@@ -8,6 +17,7 @@ from uuid import UUID
 from app.queue.client import get_queue_client
 from app.utils.logger import get_logger
 
+# Constants
 logger = get_logger(__name__, "info")
 
 APP_NAME = "automatic_sniffle"

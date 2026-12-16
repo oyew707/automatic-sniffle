@@ -1,5 +1,14 @@
-"""Public exports for Automatic Sniffle's homelab-queue integration."""
+"""
+-------------------------------------------------------
+Public exports for Automatic Sniffle's homelab-queue integration
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 from app.queue.client import build_queue_dsn, close_queue_client, get_queue_client
 from app.queue.sniffle_tasks import (
     ALL_SNIFFLE_TASKS,

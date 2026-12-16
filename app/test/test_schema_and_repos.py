@@ -1,5 +1,14 @@
-"""Unit tests for SongMetadata extensions, Clerk ID normalization, AI artist, and song_repo CRUD."""
+"""
+-------------------------------------------------------
+Unit tests for SongMetadata extensions, Clerk ID normalization, AI artist, and CRUD
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 import unittest
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4

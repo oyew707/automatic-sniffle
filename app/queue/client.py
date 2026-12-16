@@ -1,5 +1,14 @@
-"""Lazy singleton client and DSN wiring for homelab-queue."""
+"""
+-------------------------------------------------------
+Lazy singleton client and DSN wiring for homelab-queue
+-------------------------------------------------------
+Author:  Einstein Oyewole
+Email:   eo2233@nyu.edu
+__updated__ = "2026-12-15"
+-------------------------------------------------------
+"""
 
+# Imports
 from __future__ import annotations
 
 import os
@@ -12,6 +21,7 @@ from app.utils.logger import get_logger
 if TYPE_CHECKING:
     from homelab_queue import QueueClient
 
+# Constants
 logger = get_logger(__name__, "info")
 
 DEFAULT_QUEUE_DB_NAME = "queue"
@@ -20,13 +30,15 @@ _queue_client: Optional["QueueClient"] = None
 
 
 def build_queue_dsn() -> Optional[str]:
-    """Build the PostgreSQL DSN for homelab-queue from environment variables.
-
-    Prefers ``HOMELAB_QUEUE_DSN`` if set; otherwise builds the DSN from
-    ``RELDB_USER``/``RELDB_PASS`` (falling back to ``POSTGRES_USERNAME``/
-    ``POSTGRES_PASSWORD``), ``RELDB_HOST``, ``RELDB_PORT``, and
-    ``QUEUE_DB_NAME`` (defaulting to ``"queue"``). Returns ``None`` if
-    required credentials are absent.
+    """
+    -------------------------------------------------------
+    Build the PostgreSQL DSN for homelab-queue from environment variables.
+    Prefers HOMELAB_QUEUE_DSN if set; otherwise builds from RELDB_* /
+    POSTGRES_* credentials and QUEUE_DB_NAME.
+    -------------------------------------------------------
+    Returns:
+       dsn - PostgreSQL connection URI, or None if unconfigured (Optional[str])
+    -------------------------------------------------------
     """
     explicit_dsn = os.getenv("HOMELAB_QUEUE_DSN")
     if explicit_dsn:
@@ -44,11 +56,14 @@ def build_queue_dsn() -> Optional[str]:
 
 
 def get_queue_client() -> Optional["QueueClient"]:
-    """Return a lazily initialized singleton ``homelab_queue.QueueClient``.
-
-    Returns ``None`` (logging a warning) when ``homelab_queue`` is not
-    installed, when the queue DSN is unconfigured, or when opening the
-    connection pool fails.
+    """
+    -------------------------------------------------------
+    Return a lazily initialized singleton homelab_queue.QueueClient.
+    Returns None when homelab_queue is unavailable, unconfigured, or fails to open.
+    -------------------------------------------------------
+    Returns:
+       client - open QueueClient singleton or None (Optional[QueueClient])
+    -------------------------------------------------------
     """
     global _queue_client
 
@@ -91,7 +106,11 @@ def get_queue_client() -> Optional["QueueClient"]:
 
 
 def close_queue_client() -> None:
-    """Close and reset the singleton ``homelab_queue.QueueClient`` if open."""
+    """
+    -------------------------------------------------------
+    Close and reset the singleton homelab_queue.QueueClient if open.
+    -------------------------------------------------------
+    """
     global _queue_client
 
     with _client_lock:

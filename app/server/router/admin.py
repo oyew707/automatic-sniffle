@@ -4,6 +4,7 @@ API Router for Admin song upload & catalog management endpoints
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
+__updated__ = \"2026-12-15\"
 -------------------------------------------------------
 """
 

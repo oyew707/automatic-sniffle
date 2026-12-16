@@ -4,6 +4,7 @@ Generates lyrics from an audio file using a pre-trained model.
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
+__updated__ = \"2026-12-15\"
 -------------------------------------------------------
 """
 

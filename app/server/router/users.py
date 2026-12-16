@@ -4,6 +4,7 @@ API Router for User-related endpoints
 -------------------------------------------------------
 Author:  Einstein Oyewole
 Email:   eo2233@nyu.edu
+__updated__ = \"2026-12-15\"
 -------------------------------------------------------
 """
 
