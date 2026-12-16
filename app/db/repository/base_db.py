@@ -36,9 +36,29 @@ _KWD_MARK = object()
 def ttl_cache(
     maxsize: int = 1024, ttl: float = DEFAULT_CACHE_TTL_SECONDS
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Thread-safe bounded LRU + short-TTL cache decorator with cache_clear/cache_info."""
+    """
+    -------------------------------------------------------
+    Thread-safe bounded LRU + short-TTL cache decorator with cache_clear/cache_info.
+    -------------------------------------------------------
+    Parameters:
+       maxsize - maximum number of cached entries (int)
+       ttl - cache entry time-to-live in seconds (float)
+    Returns:
+       result - returned value (Callable[[Callable[..., Any]], Callable[..., Any]])
+    -------------------------------------------------------
+    """
 
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+        """
+        -------------------------------------------------------
+        Decorator helper.
+        -------------------------------------------------------
+        Parameters:
+           func - wrapped callable (Callable[..., Any])
+        Returns:
+           result - returned value (Callable[..., Any])
+        -------------------------------------------------------
+        """
         cache: OrderedDict[tuple[Any, ...], tuple[float, Any]] = OrderedDict()
         lock = threading.RLock()
         hits = 0
@@ -47,6 +67,17 @@ def ttl_cache(
 
         @wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
+            """
+            -------------------------------------------------------
+            Wrapper helper.
+            -------------------------------------------------------
+            Parameters:
+               *args - args (Any)
+               **kwargs - kwargs (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             nonlocal hits, misses
             key = args + (_KWD_MARK,) + tuple(sorted(kwargs.items()))
             now = time.monotonic()
@@ -75,6 +106,11 @@ def ttl_cache(
             return result
 
         def cache_clear() -> None:
+            """
+            -------------------------------------------------------
+            Cache clear helper.
+            -------------------------------------------------------
+            """
             nonlocal hits, misses, generation
             with lock:
                 cache.clear()
@@ -83,6 +119,14 @@ def ttl_cache(
                 generation += 1
 
         def cache_info() -> _CacheInfo:
+            """
+            -------------------------------------------------------
+            Cache info helper.
+            -------------------------------------------------------
+            Returns:
+               result - returned value (_CacheInfo)
+            -------------------------------------------------------
+            """
             with lock:
                 now = time.monotonic()
                 expired = [k for k, (exp, _) in cache.items() if now >= exp]

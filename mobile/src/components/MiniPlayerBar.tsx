@@ -22,6 +22,13 @@ import { AiBadge } from './AiBadge';
 import { PressableScale } from './PressableScale';
 import { TrackArtwork } from './TrackArtwork';
 
+/**
+ * -------------------------------------------------------
+ * Render the floating glass mini-player bar above NativeTabs.
+ * -------------------------------------------------------
+ * @returns mini-player overlay or null (JSX.Element | null)
+ * -------------------------------------------------------
+ */
 export function MiniPlayerBar() {
   const insets = useSafeAreaInsets();
   const router = useRouter();

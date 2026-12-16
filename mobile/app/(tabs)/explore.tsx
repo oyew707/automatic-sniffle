@@ -44,6 +44,13 @@ const GENRES = [
   { label: 'Electronic', tint: '#ec4899' },
 ];
 
+/**
+ * -------------------------------------------------------
+ * Render the Explore screen with mood-based AI generation and genres.
+ * -------------------------------------------------------
+ * @returns Explore tab screen (JSX.Element)
+ * -------------------------------------------------------
+ */
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();

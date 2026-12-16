@@ -47,7 +47,16 @@ router = APIRouter()
 
 
 def _get_actor(request: Request) -> tuple[Optional[UUID], Optional[str]]:
-    """Extract normalized user UUID (None for guests) and role from request.state."""
+    """
+    -------------------------------------------------------
+    Extract normalized user UUID (None for guests) and role from request.state.
+    -------------------------------------------------------
+    Parameters:
+       request - incoming FastAPI request object (Request)
+    Returns:
+       result - returned value (tuple[Optional[UUID], Optional[str]])
+    -------------------------------------------------------
+    """
     user_id = getattr(request.state, "user_id", None)
     user_uuid = getattr(request.state, "user_uuid", None)
     if user_uuid is None and user_id:

@@ -14,6 +14,13 @@ import { NativeTabs, Icon, Label } from 'expo-router/unstable-native-tabs';
 import { MiniPlayerBar } from '../../src/components/MiniPlayerBar';
 import { colors } from '../../src/theme/tokens';
 
+/**
+ * -------------------------------------------------------
+ * Render the native iOS Liquid Glass tab bar and floating MiniPlayerBar.
+ * -------------------------------------------------------
+ * @returns tabs layout container (JSX.Element)
+ * -------------------------------------------------------
+ */
 export default function TabsLayout() {
   return (
     <View style={styles.root}>

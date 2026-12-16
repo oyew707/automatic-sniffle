@@ -42,6 +42,13 @@ const RING_RADIUS = 30;
 const RING_INNER = RING_SIZE - RING_STROKE;
 const RING_PERIMETER = 4 * (RING_INNER - 2 * RING_RADIUS) + 2 * Math.PI * RING_RADIUS;
 
+/**
+ * -------------------------------------------------------
+ * Render the Now Playing modal sheet with progress ring, waveform, and Next Up.
+ * -------------------------------------------------------
+ * @returns Now Playing modal screen (JSX.Element)
+ * -------------------------------------------------------
+ */
 export default function PlayerScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();

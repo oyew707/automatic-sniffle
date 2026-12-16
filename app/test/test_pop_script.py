@@ -184,6 +184,18 @@ class TestPopulateMusicCatalog(unittest.TestCase):
         self.mock_get_lyrics.return_value = (text_lyrics, timestamped_lyrics)
 
         def prep_catalog_side_effect(folder, audio_file, metadata_file):
+            """
+            -------------------------------------------------------
+            Prep catalog side effect helper.
+            -------------------------------------------------------
+            Parameters:
+               folder - folder (Any)
+               audio_file - audio file (Any)
+               metadata_file - metadata file (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             i = int(audio_file.split("_")[1].split(".")[0])
             return (
                 {
@@ -249,6 +261,18 @@ class TestPopulateMusicCatalog(unittest.TestCase):
         self.mock_get_lyrics.return_value = (text_lyrics, timestamped_lyrics)
 
         def prep_catalog_side_effect(folder, audio_file, metadata_file):
+            """
+            -------------------------------------------------------
+            Prep catalog side effect helper.
+            -------------------------------------------------------
+            Parameters:
+               folder - folder (Any)
+               audio_file - audio file (Any)
+               metadata_file - metadata file (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             i = int(audio_file.split("_")[1].split(".")[0])
             return (
                 {
@@ -306,6 +330,18 @@ class TestPopulateMusicCatalog(unittest.TestCase):
         self.mock_get_audio_embedding.side_effect = RuntimeError("Model unavailable")
 
         def prep_catalog_side_effect(folder, audio_file, metadata_file):
+            """
+            -------------------------------------------------------
+            Prep catalog side effect helper.
+            -------------------------------------------------------
+            Parameters:
+               folder - folder (Any)
+               audio_file - audio file (Any)
+               metadata_file - metadata file (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             i = int(audio_file.split("_")[1].split(".")[0])
             return (
                 {

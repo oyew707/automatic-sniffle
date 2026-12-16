@@ -33,7 +33,11 @@ SONG_CACHE_TTL_SECONDS = 30.0
 
 
 def _clear_song_caches() -> None:
-    """Clear get_song cache and dependent artist/playlist song caches."""
+    """
+    -------------------------------------------------------
+    Clear get_song cache and dependent artist/playlist song caches.
+    -------------------------------------------------------
+    """
     get_song.cache_clear()
     from app.db.repository import artist_repo, playlist_repo
 
@@ -42,7 +46,16 @@ def _clear_song_caches() -> None:
 
 
 def _meta_to_dict(meta: Any) -> dict[str, Any]:
-    """Converts a SongMetadata model or dict into a plain dict."""
+    """
+    -------------------------------------------------------
+    Converts a SongMetadata model or dict into a plain dict.
+    -------------------------------------------------------
+    Parameters:
+       meta - metadata model or dictionary (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     if meta is None:
         return {}
     if isinstance(meta, dict):
@@ -53,7 +66,16 @@ def _meta_to_dict(meta: Any) -> dict[str, Any]:
 
 
 def _has_valid_embedding(audio_embedding: Optional[list[float]]) -> bool:
-    """Returns True when audio_embedding is non-empty and not all zeros."""
+    """
+    -------------------------------------------------------
+    Returns True when audio_embedding is non-empty and not all zeros.
+    -------------------------------------------------------
+    Parameters:
+       audio_embedding - audio embedding vector (Optional[list[float]])
+    Returns:
+       result - returned value (bool)
+    -------------------------------------------------------
+    """
     return (
         audio_embedding is not None
         and len(audio_embedding) > 0

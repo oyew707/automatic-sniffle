@@ -35,7 +35,16 @@ logger = get_logger(__name__, "info")
 
 
 def parse_tasks_arg(raw_tasks: Optional[str]) -> Optional[list[str]]:
-    """Parse and validate a comma-separated list of Sniffle task types."""
+    """
+    -------------------------------------------------------
+    Parse and validate a comma-separated list of Sniffle task types.
+    -------------------------------------------------------
+    Parameters:
+       raw_tasks - comma-separated task type string (Optional[str])
+    Returns:
+       result - returned value (Optional[list[str]])
+    -------------------------------------------------------
+    """
     if not raw_tasks or not raw_tasks.strip():
         return None
 
@@ -60,7 +69,18 @@ def _lease_heartbeat(
     lease_seconds: float,
     stop_event: threading.Event,
 ) -> None:
-    """Extend a job lease periodically while a long-running handler executes."""
+    """
+    -------------------------------------------------------
+    Extend a job lease periodically while a long-running handler executes.
+    -------------------------------------------------------
+    Parameters:
+       queue - homelab-queue client instance (Any)
+       job_id - unique identifier of the queue job (Any)
+       worker_id - unique identifier of the worker claiming jobs (str)
+       lease_seconds - job lease duration in seconds (float)
+       stop_event - optional threading event to signal loop shutdown (threading.Event)
+    -------------------------------------------------------
+    """
     interval = max(float(lease_seconds) / 3.0, 1.0)
     while not stop_event.wait(interval):
         try:
@@ -78,7 +98,19 @@ def process_one(
     task_types: Optional[list[str]] = None,
     lease_seconds: float = 600.0,
 ) -> bool:
-    """Dequeue and process a single job from ``homelab-queue``; return False if empty."""
+    """
+    -------------------------------------------------------
+    Dequeue and process a single job from ``homelab-queue``; return False if empty.
+    -------------------------------------------------------
+    Parameters:
+       queue - homelab-queue client instance (Any)
+       worker_id - unique identifier of the worker claiming jobs (str)
+       task_types - optional list of Sniffle task names to filter (Optional[list[str]])
+       lease_seconds - job lease duration in seconds (float)
+    Returns:
+       result - returned value (bool)
+    -------------------------------------------------------
+    """
     job = queue.dequeue(
         worker_id,
         app_name=APP_NAME,
@@ -128,7 +160,19 @@ def run_once(
     task_types: Optional[list[str]] = None,
     lease_seconds: float = 600.0,
 ) -> int:
-    """Process all currently available matching jobs once and return count attempted."""
+    """
+    -------------------------------------------------------
+    Process all currently available matching jobs once and return count attempted.
+    -------------------------------------------------------
+    Parameters:
+       queue - homelab-queue client instance (Any)
+       worker_id - unique identifier of the worker claiming jobs (str)
+       task_types - optional list of Sniffle task names to filter (Optional[list[str]])
+       lease_seconds - job lease duration in seconds (float)
+    Returns:
+       result - returned value (int)
+    -------------------------------------------------------
+    """
     processed = 0
     while process_one(
         queue,
@@ -141,7 +185,16 @@ def run_once(
 
 
 def scan_missing(*, queue: Any = None) -> dict[str, Any]:
-    """Scan all catalog songs and enqueue missing per-task enrichment jobs."""
+    """
+    -------------------------------------------------------
+    Scan all catalog songs and enqueue missing per-task enrichment jobs.
+    -------------------------------------------------------
+    Parameters:
+       queue - homelab-queue client instance (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     rows = get_all_songs_with_health()
     try:
         ai_artist = get_artist(username=AI_ARTIST_USERNAME)
@@ -200,7 +253,19 @@ def poll_loop(
     lease_seconds: float = 600.0,
     stop_event: Optional[threading.Event] = None,
 ) -> None:
-    """Continuously drain available jobs and sleep ``poll_seconds`` between cycles."""
+    """
+    -------------------------------------------------------
+    Continuously drain available jobs and sleep ``poll_seconds`` between cycles.
+    -------------------------------------------------------
+    Parameters:
+       queue - homelab-queue client instance (Any)
+       worker_id - unique identifier of the worker claiming jobs (str)
+       poll_seconds - delay in seconds between queue polling cycles (float)
+       task_types - optional list of Sniffle task names to filter (Optional[list[str]])
+       lease_seconds - job lease duration in seconds (float)
+       stop_event - optional threading event to signal loop shutdown (Optional[threading.Event])
+    -------------------------------------------------------
+    """
     while True:
         try:
             run_once(
@@ -221,7 +286,14 @@ def poll_loop(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the CLI argument parser for the capable-machine worker."""
+    """
+    -------------------------------------------------------
+    Build the CLI argument parser for the capable-machine worker.
+    -------------------------------------------------------
+    Returns:
+       result - returned value (argparse.ArgumentParser)
+    -------------------------------------------------------
+    """
     parser = argparse.ArgumentParser(
         description="Automatic Sniffle capable-machine homelab-queue worker"
     )
@@ -263,7 +335,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    """CLI entrypoint for running missing-task scans and worker loops."""
+    """
+    -------------------------------------------------------
+    CLI entrypoint for running missing-task scans and worker loops.
+    -------------------------------------------------------
+    Parameters:
+       argv - optional CLI argument list (Optional[list[str]])
+    Returns:
+       result - returned value (int)
+    -------------------------------------------------------
+    """
     load_dotenv()
     parser = build_parser()
     args = parser.parse_args(argv)

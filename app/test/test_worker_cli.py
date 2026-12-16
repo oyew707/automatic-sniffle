@@ -23,6 +23,11 @@ from moto import mock_aws
 @mock_aws
 class TestWorkerHandlersAndCli(unittest.TestCase):
     def setUp(self):
+        """
+        -------------------------------------------------------
+        Setup helper.
+        -------------------------------------------------------
+        """
         self.s3 = boto3.client("s3", region_name="us-east-1")
         self.s3.create_bucket(Bucket="music-catalog")
         self.s3.put_object(Bucket="music-catalog", Key="s1.flac", Body=b"fLaCfakeaudio")
@@ -200,6 +205,17 @@ class TestWorkerHandlersAndCli(unittest.TestCase):
         fake_cmd = f'{sys.executable} -c "import pathlib,sys; pathlib.Path(sys.argv[1]).write_bytes(b\'RIFFfakewav\')" "{{output_path}}"'
 
         def fake_insert(song, audio_embedding=None):
+            """
+            -------------------------------------------------------
+            Fake insert helper.
+            -------------------------------------------------------
+            Parameters:
+               song - song model instance (Any)
+               audio_embedding - audio embedding vector (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return song
 
         with patch.dict(
@@ -588,6 +604,16 @@ class TestWorkerHandlersAndCli(unittest.TestCase):
         )
 
         def fake_transcode(path: str) -> str:
+            """
+            -------------------------------------------------------
+            Fake transcode helper.
+            -------------------------------------------------------
+            Parameters:
+               path - path (str)
+            Returns:
+               result - returned value (str)
+            -------------------------------------------------------
+            """
             wav_out = os.path.splitext(path)[0] + ".wav"
             open(wav_out, "wb").write(b"RIFFwav")
             return wav_out
@@ -651,12 +677,25 @@ class TestWorkerHandlersAndCli(unittest.TestCase):
         mock_queue.dequeue.return_value = None
 
         def fake_load_dotenv():
+            """
+            -------------------------------------------------------
+            Fake load dotenv helper.
+            -------------------------------------------------------
+            """
             os.environ["POSTGRES_USERNAME"] = "dotenv_user"
             os.environ["POSTGRES_PASSWORD"] = "dotenv_pass"
             os.environ["POSTGRES_DB"] = "dotenv_db"
             os.environ["S3_BUCKET_NAME"] = "dotenv-bucket"
 
         def fake_get_queue_client():
+            """
+            -------------------------------------------------------
+            Fake get queue client helper.
+            -------------------------------------------------------
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             observed["dsn"] = queue_client.build_queue_dsn()
             observed["db"] = base_db.get_db_name()
             observed["bucket"] = storage.get_bucket_name()
@@ -692,11 +731,31 @@ class TestWorkerHandlersAndCli(unittest.TestCase):
         orig_thread_cls = threading.Thread
 
         def tracked_thread(*args, **kwargs):
+            """
+            -------------------------------------------------------
+            Tracked thread helper.
+            -------------------------------------------------------
+            Parameters:
+               *args - args (Any)
+               **kwargs - kwargs (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             t = orig_thread_cls(*args, **kwargs)
             created_threads.append(t)
             return t
 
         def checked_fail(*args, **kwargs):
+            """
+            -------------------------------------------------------
+            Checked fail helper.
+            -------------------------------------------------------
+            Parameters:
+               *args - args (Any)
+               **kwargs - kwargs (Any)
+            -------------------------------------------------------
+            """
             events.append(f"fail:alive={created_threads[-1].is_alive()}")
 
         mock_queue = MagicMock()
@@ -715,6 +774,17 @@ class TestWorkerHandlersAndCli(unittest.TestCase):
         calls = 0
 
         def flaky_run_once(*args, **kwargs):
+            """
+            -------------------------------------------------------
+            Flaky run once helper.
+            -------------------------------------------------------
+            Parameters:
+               *args - args (Any)
+               **kwargs - kwargs (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             nonlocal calls
             calls += 1
             if calls == 1:

@@ -21,6 +21,13 @@ import { tokenCache } from '../src/auth/tokenCache';
 import { useMobilePlayerStore } from '../src/store/playerStore';
 import { colors } from '../src/theme/tokens';
 
+/**
+ * -------------------------------------------------------
+ * Sync the active Clerk session JWT into the mobile player Zustand store.
+ * -------------------------------------------------------
+ * @returns null
+ * -------------------------------------------------------
+ */
 function ClerkTokenSync() {
   const { getToken, isSignedIn } = useAuth();
   const setAuthToken = useMobilePlayerStore((s) => s.setAuthToken);
@@ -46,6 +53,13 @@ function ClerkTokenSync() {
   return null;
 }
 
+/**
+ * -------------------------------------------------------
+ * Configure the root Expo Router Stack with reduced-motion transitions.
+ * -------------------------------------------------------
+ * @returns root navigation stack (JSX.Element)
+ * -------------------------------------------------------
+ */
 function AppNavigator() {
   const reduced = useReducedMotion();
 
@@ -70,6 +84,13 @@ function AppNavigator() {
   );
 }
 
+/**
+ * -------------------------------------------------------
+ * Root Expo Router layout wrapping GestureHandler, SafeArea, and ClerkProvider.
+ * -------------------------------------------------------
+ * @returns root application tree (JSX.Element)
+ * -------------------------------------------------------
+ */
 export default function RootLayout() {
   const content = (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>

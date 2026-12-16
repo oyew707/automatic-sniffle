@@ -35,7 +35,11 @@ _IMAGE_MIME_EXTENSIONS: dict[str, str] = {
 
 @dataclass
 class ExtractedAudioTags:
-    """Normalized metadata and optional embedded artwork extracted from an audio upload."""
+    """
+    -------------------------------------------------------
+    Normalized metadata and optional embedded artwork extracted from an audio upload.
+    -------------------------------------------------------
+    """
 
     title: str
     artists: list[str]
@@ -52,7 +56,16 @@ class ExtractedAudioTags:
 
 
 def normalize_release_date(raw: Any) -> str:
-    """Normalize YYYYMMDD, YYYY-MM-DD, or YYYY dates into a canonical string."""
+    """
+    -------------------------------------------------------
+    Normalize YYYYMMDD, YYYY-MM-DD, or YYYY dates into a canonical string.
+    -------------------------------------------------------
+    Parameters:
+       raw - raw input value to normalize (Any)
+    Returns:
+       result - returned value (str)
+    -------------------------------------------------------
+    """
     if raw is None:
         return ""
     text = str(raw).strip()
@@ -80,7 +93,16 @@ def normalize_release_date(raw: Any) -> str:
 
 
 def _parse_duration_seconds(raw: Any) -> int:
-    """Convert numeric seconds or HH:MM:SS / MM:SS strings into integer seconds."""
+    """
+    -------------------------------------------------------
+    Convert numeric seconds or HH:MM:SS / MM:SS strings into integer seconds.
+    -------------------------------------------------------
+    Parameters:
+       raw - raw input value to normalize (Any)
+    Returns:
+       result - returned value (int)
+    -------------------------------------------------------
+    """
     if raw is None or isinstance(raw, bool):
         return 0
     if isinstance(raw, (int, float)):
@@ -108,7 +130,17 @@ def _parse_duration_seconds(raw: Any) -> int:
 
 
 def _detect_image_ext(data: bytes, mime: Optional[str] = None) -> str:
-    """Determine file extension from image MIME type or magic bytes."""
+    """
+    -------------------------------------------------------
+    Determine file extension from image MIME type or magic bytes.
+    -------------------------------------------------------
+    Parameters:
+       data - raw binary payload (bytes)
+       mime - optional MIME type string (Optional[str])
+    Returns:
+       result - returned value (str)
+    -------------------------------------------------------
+    """
     if mime:
         ext = _IMAGE_MIME_EXTENSIONS.get(mime.strip().lower())
         if ext:
@@ -126,7 +158,16 @@ def _detect_image_ext(data: bytes, mime: Optional[str] = None) -> str:
 
 
 def _coerce_tag_values(raw_val: Any) -> list[str]:
-    """Flatten a mutagen tag object or sequence into cleaned strings."""
+    """
+    -------------------------------------------------------
+    Flatten a mutagen tag object or sequence into cleaned strings.
+    -------------------------------------------------------
+    Parameters:
+       raw_val - raw tag value to normalize (Any)
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
+    """
     if raw_val is None:
         return []
     if hasattr(raw_val, "text"):
@@ -144,7 +185,17 @@ def _coerce_tag_values(raw_val: Any) -> list[str]:
 
 
 def _extract_tag_strings(tags: Any, keys: tuple[str, ...]) -> list[str]:
-    """Look up the first non-empty tag list across candidate tag keys."""
+    """
+    -------------------------------------------------------
+    Look up the first non-empty tag list across candidate tag keys.
+    -------------------------------------------------------
+    Parameters:
+       tags - tags (Any)
+       keys - keys (tuple[str, ...])
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
+    """
     if not tags:
         return []
 
@@ -166,7 +217,16 @@ def _extract_tag_strings(tags: Any, keys: tuple[str, ...]) -> list[str]:
 
 
 def _extract_embedded_cover(audio: Any) -> tuple[Optional[bytes], Optional[str]]:
-    """Extract embedded cover art bytes and extension from mutagen audio objects."""
+    """
+    -------------------------------------------------------
+    Extract embedded cover art bytes and extension from mutagen audio objects.
+    -------------------------------------------------------
+    Parameters:
+       audio - uploaded audio file (Any)
+    Returns:
+       result - returned value (tuple[Optional[bytes], Optional[str]])
+    -------------------------------------------------------
+    """
     if audio is None:
         return None, None
 
@@ -217,7 +277,16 @@ def _extract_embedded_cover(audio: Any) -> tuple[Optional[bytes], Optional[str]]
 
 
 def _parse_mutagen_metadata(audio_bytes: bytes) -> dict[str, Any]:
-    """Read lightweight container/tag metadata with mutagen, ignoring parse failures."""
+    """
+    -------------------------------------------------------
+    Read lightweight container/tag metadata with mutagen, ignoring parse failures.
+    -------------------------------------------------------
+    Parameters:
+       audio_bytes - raw audio file bytes (bytes)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     result: dict[str, Any] = {
         "title": None,
         "artists": [],
@@ -279,7 +348,16 @@ def _parse_mutagen_metadata(audio_bytes: bytes) -> dict[str, Any]:
 
 
 def _parse_info_json(info_json_bytes: Optional[bytes]) -> dict[str, Any]:
-    """Parse optional yt-dlp/catalog .info.json bytes into normalized metadata overrides."""
+    """
+    -------------------------------------------------------
+    Parse optional yt-dlp/catalog .info.json bytes into normalized metadata overrides.
+    -------------------------------------------------------
+    Parameters:
+       info_json_bytes - info json bytes (Optional[bytes])
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     if not info_json_bytes or not info_json_bytes.strip():
         return {}
 
@@ -354,7 +432,18 @@ def extract_audio_metadata(
     audio_bytes: bytes,
     info_json_bytes: Optional[bytes] = None,
 ) -> ExtractedAudioTags:
-    """Extract normalized song tags from audio bytes (mutagen) and optional .info.json."""
+    """
+    -------------------------------------------------------
+    Extract normalized song tags from audio bytes (mutagen) and optional .info.json.
+    -------------------------------------------------------
+    Parameters:
+       filename - original filename with extension (str)
+       audio_bytes - raw audio file bytes (bytes)
+       info_json_bytes - info json bytes (Optional[bytes])
+    Returns:
+       result - returned value (ExtractedAudioTags)
+    -------------------------------------------------------
+    """
     clean_name = posixpath.basename((filename or "").replace("\\", "/"))
     fallback_title = posixpath.splitext(clean_name)[0].strip() or "Untitled"
 

@@ -37,7 +37,14 @@ _INITIAL_PLAYLIST_POST_DB = POST_DB
 
 
 def _get_playlist_db_name() -> str:
-    """Return active DB name, honoring legacy test patches on playlist_repo.POST_DB."""
+    """
+    -------------------------------------------------------
+    Return active DB name, honoring legacy test patches on playlist_repo.POST_DB.
+    -------------------------------------------------------
+    Returns:
+       result - returned value (str)
+    -------------------------------------------------------
+    """
     if POST_DB != _INITIAL_PLAYLIST_POST_DB:
         return POST_DB
     return get_db_name()

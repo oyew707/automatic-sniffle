@@ -77,6 +77,11 @@ class SongMetadata(BaseModel):
     generation_model: Optional[str] = None
 
     class Config:
+        """
+        -------------------------------------------------------
+        Config model/helper class.
+        -------------------------------------------------------
+        """
         arbitrary_types_allowed = True
 
 

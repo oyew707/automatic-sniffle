@@ -20,6 +20,11 @@ from uuid import uuid4
 
 
 class _FakeJobStatus(str, Enum):
+    """
+    -------------------------------------------------------
+    Fakejobstatus model/helper class.
+    -------------------------------------------------------
+    """
     PENDING = "pending"
     PROCESSING = "processing"
     COMPLETED = "completed"

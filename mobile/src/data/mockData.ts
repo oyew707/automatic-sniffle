@@ -217,12 +217,26 @@ let mockJobs: GeneratedJob[] = [
 
 let jobCounter = 2;
 
+/**
+ * -------------------------------------------------------
+ * Return the bundled offline mock song catalog.
+ * -------------------------------------------------------
+ * @returns list of mock songs (Song[])
+ * -------------------------------------------------------
+ */
 export function getMockSongs(): Song[] {
   return MOCK_SONGS;
 }
 
 export const MAX_GENERATED_SONGS_PER_USER = 20;
 
+/**
+ * -------------------------------------------------------
+ * Return mock Sniffle AI tracks, active jobs, and remaining 20-track quota.
+ * -------------------------------------------------------
+ * @returns mock generated feed (GeneratedFeedResponse)
+ * -------------------------------------------------------
+ */
 export function getMockGeneratedFeed(): GeneratedFeedResponse {
   const songs = MOCK_SONGS.filter((s) => s.ai_generated);
   const activeCount = mockJobs.filter(
@@ -236,6 +250,14 @@ export function getMockGeneratedFeed(): GeneratedFeedResponse {
   };
 }
 
+/**
+ * -------------------------------------------------------
+ * Add a pending generation job to the mock queue while enforcing the 20-track cap.
+ * -------------------------------------------------------
+ * @param payload - mood prompt and optional duration (GenerateSongPayload)
+ * @returns created mock job response (GenerateSongResponse)
+ * -------------------------------------------------------
+ */
 export function enqueueMockGeneration(payload: GenerateSongPayload): GenerateSongResponse {
   const completedCount = MOCK_SONGS.filter((s) => s.ai_generated).length;
   const activeCount = mockJobs.filter(
@@ -267,6 +289,11 @@ export function enqueueMockGeneration(payload: GenerateSongPayload): GenerateSon
   };
 }
 
+/**
+ * -------------------------------------------------------
+ * Reset in-memory mock generation jobs back to the initial fixture state.
+ * -------------------------------------------------------
+ */
 export function resetMockJobsForTest(): void {
   mockJobs = [
     {

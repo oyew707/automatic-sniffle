@@ -50,7 +50,16 @@ router = APIRouter()
 
 
 def _meta_to_dict(meta: Any) -> dict[str, Any]:
-    """Return a mutable dictionary copy of song metadata."""
+    """
+    -------------------------------------------------------
+    Return a mutable dictionary copy of song metadata.
+    -------------------------------------------------------
+    Parameters:
+       meta - metadata model or dictionary (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     if meta is None:
         return {}
     if isinstance(meta, dict):
@@ -61,14 +70,33 @@ def _meta_to_dict(meta: Any) -> dict[str, Any]:
 
 
 def _rewrite_cover_art(song_id: Any, cover_art: Any) -> Any:
-    """Convert internal s3:// cover art URIs to public API proxy URLs."""
+    """
+    -------------------------------------------------------
+    Convert internal s3:// cover art URIs to public API proxy URLs.
+    -------------------------------------------------------
+    Parameters:
+       song_id - unique identifier of the target song (Any)
+       cover_art - cover art (Any)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     if isinstance(cover_art, str) and cover_art.startswith("s3://"):
         return f"/api/songs/{song_id}/cover"
     return cover_art
 
 
 def _best_effort_enqueue_missing(song: Song) -> list[str]:
-    """Best-effort enqueue of missing enrichment tasks for a song."""
+    """
+    -------------------------------------------------------
+    Best-effort enqueue of missing enrichment tasks for a song.
+    -------------------------------------------------------
+    Parameters:
+       song - song model instance (Song)
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
+    """
     try:
         embedding = get_song_embedding(song.song_id)
         ai_artist = get_artist(username=AI_ARTIST_USERNAME)
@@ -141,7 +169,16 @@ def get_song_metadata(song_id: str, request: Request):
     status_code=status.HTTP_200_OK,
 )
 def get_song_cover(song_id: str):
-    """Serve internal Garage S3 cover art (or redirect external cover URLs)."""
+    """
+    -------------------------------------------------------
+    Serve internal Garage S3 cover art (or redirect external cover URLs).
+    -------------------------------------------------------
+    Parameters:
+       song_id - unique identifier of the target song (str)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     try:
         parsed_id = normalize_uuid(song_id)
     except ValueError:
@@ -304,7 +341,16 @@ def get_songs_index():
 
 
 def serialize_song_for_response(song: Any) -> dict[str, Any]:
-    """Serialize a Song model or row dict with rewritten cover URL and normalized lyrics."""
+    """
+    -------------------------------------------------------
+    Serialize a Song model or row dict with rewritten cover URL and normalized lyrics.
+    -------------------------------------------------------
+    Parameters:
+       song - song model instance (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     if isinstance(song, dict):
         data = dict(song)
         song_id = data.get("song_id")
@@ -331,7 +377,16 @@ def serialize_song_for_response(song: Any) -> dict[str, Any]:
 
 
 def _format_generated_song(row: dict[str, Any]) -> dict[str, Any]:
-    """Copy a generated song row, rewrite cover art URIs, and normalize lyrics."""
+    """
+    -------------------------------------------------------
+    Copy a generated song row, rewrite cover art URIs, and normalize lyrics.
+    -------------------------------------------------------
+    Parameters:
+       row - database row dictionary (dict[str, Any])
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     return serialize_song_for_response(row)
 
 

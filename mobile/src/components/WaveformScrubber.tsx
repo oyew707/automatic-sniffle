@@ -30,6 +30,14 @@ interface WaveformScrubberProps {
   onSeek: (seconds: number) => void;
 }
 
+/**
+ * -------------------------------------------------------
+ * Render an interactive Reanimated 4 waveform timeline scrubber.
+ * -------------------------------------------------------
+ * @param props - waveform bars, progress ratio, duration, and seek callback (WaveformScrubberProps)
+ * @returns scrubber view (JSX.Element)
+ * -------------------------------------------------------
+ */
 export function WaveformScrubber({
   bars = DEFAULT_BARS,
   progress,

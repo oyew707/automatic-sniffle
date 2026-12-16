@@ -26,18 +26,46 @@ import type {
 let useMockMode = DEFAULT_USE_MOCK_DATA;
 let activeBaseUrl = API_BASE_URL;
 
+/**
+ * -------------------------------------------------------
+ * Return whether the mobile client is currently in offline mock mode.
+ * -------------------------------------------------------
+ * @returns true when offline mock mode is enabled (boolean)
+ * -------------------------------------------------------
+ */
 export function getUseMockData(): boolean {
   return useMockMode;
 }
 
+/**
+ * -------------------------------------------------------
+ * Toggle between offline mock fixtures and the live Raspberry Pi API.
+ * -------------------------------------------------------
+ * @param enabled - whether to enable offline mock mode (boolean)
+ * -------------------------------------------------------
+ */
 export function setUseMockData(enabled: boolean): void {
   useMockMode = enabled;
 }
 
+/**
+ * -------------------------------------------------------
+ * Return the active FastAPI server base URL.
+ * -------------------------------------------------------
+ * @returns normalized API base URL without trailing slash (string)
+ * -------------------------------------------------------
+ */
 export function getApiBaseUrl(): string {
   return activeBaseUrl;
 }
 
+/**
+ * -------------------------------------------------------
+ * Update the active FastAPI server base URL.
+ * -------------------------------------------------------
+ * @param url - server base URL (string)
+ * -------------------------------------------------------
+ */
 export function setApiBaseUrl(url: string): void {
   activeBaseUrl = url.replace(/\/+$/, '');
 }
@@ -92,17 +120,42 @@ async function fetchJSON<T>(
   return response.json() as Promise<T>;
 }
 
+/**
+ * -------------------------------------------------------
+ * Fetch catalog songs from mock fixtures or the live FastAPI server.
+ * -------------------------------------------------------
+ * @param token - optional Clerk JWT bearer token (string | null)
+ * @returns list of catalog songs (Promise<Song[]>)
+ * -------------------------------------------------------
+ */
 export async function fetchCatalogSongs(token?: string | null): Promise<Song[]> {
   if (useMockMode) return getMockSongs();
   return fetchJSON<Song[]>('/api/songs', { token });
 }
 
+/**
+ * -------------------------------------------------------
+ * Fetch completed AI songs, active jobs, and quota for the signed-in user.
+ * -------------------------------------------------------
+ * @param token - optional Clerk JWT bearer token (string | null)
+ * @returns generated feed payload (Promise<GeneratedFeedResponse>)
+ * -------------------------------------------------------
+ */
 export async function fetchGeneratedFeed(token?: string | null): Promise<GeneratedFeedResponse> {
   if (useMockMode) return getMockGeneratedFeed();
   if (!token) throw new Error('Sign in to view generated tracks.');
   return fetchJSON<GeneratedFeedResponse>('/api/songs/generated', { token });
 }
 
+/**
+ * -------------------------------------------------------
+ * Submit a mood-based AI generation job to mock data or FastAPI.
+ * -------------------------------------------------------
+ * @param payload - mood prompt and optional duration (GenerateSongPayload)
+ * @param token - optional Clerk JWT bearer token (string | null)
+ * @returns queued job metadata (Promise<GenerateSongResponse>)
+ * -------------------------------------------------------
+ */
 export async function requestSongGeneration(
   payload: GenerateSongPayload,
   token?: string | null,

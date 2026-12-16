@@ -42,6 +42,17 @@ def get_lyrics(audio_file_path: list[str]) -> tuple[list[str], list[list[dict]]]
     except ImportError:
 
         def tqdm(iterable, **_kwargs):
+            """
+            -------------------------------------------------------
+            Tqdm helper.
+            -------------------------------------------------------
+            Parameters:
+               iterable - iterable (Any)
+               **_kwargs - kwargs (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return iterable
 
     try:

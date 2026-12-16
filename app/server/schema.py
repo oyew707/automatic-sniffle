@@ -107,7 +107,11 @@ class UpdatePlaylistRequest(BaseModel):
 
 
 class GenerateSongRequest(BaseModel):
-    """Schema for requesting on-demand AI song generation by mood."""
+    """
+    -------------------------------------------------------
+    Schema for requesting on-demand AI song generation by mood.
+    -------------------------------------------------------
+    """
 
     mood: str = Field(..., min_length=1, max_length=500)
     duration_seconds: Optional[int] = Field(default=None, ge=5, le=180)
@@ -115,13 +119,27 @@ class GenerateSongRequest(BaseModel):
     @field_validator("mood", mode="before")
     @classmethod
     def _strip_mood(cls, value: Any) -> Any:
+        """
+        -------------------------------------------------------
+        Strip mood helper.
+        -------------------------------------------------------
+        Parameters:
+           value - input string to inspect (Any)
+        Returns:
+           result - returned value (Any)
+        -------------------------------------------------------
+        """
         if isinstance(value, str):
             return value.strip()
         return value
 
 
 class GenerateSongResponse(BaseModel):
-    """Schema for the 202 Accepted response when AI song generation is queued."""
+    """
+    -------------------------------------------------------
+    Schema for the 202 Accepted response when AI song generation is queued.
+    -------------------------------------------------------
+    """
 
     job_id: str
     status: str
@@ -131,7 +149,11 @@ class GenerateSongResponse(BaseModel):
 
 
 class GeneratedJobEntry(BaseModel):
-    """Schema for a user's queued, processing, or failed AI generation job."""
+    """
+    -------------------------------------------------------
+    Schema for a user's queued, processing, or failed AI generation job.
+    -------------------------------------------------------
+    """
 
     job_id: str
     status: str
@@ -142,7 +164,11 @@ class GeneratedJobEntry(BaseModel):
 
 
 class GeneratedFeedResponse(BaseModel):
-    """Schema for a user's AI-generated songs and active/failed generation jobs."""
+    """
+    -------------------------------------------------------
+    Schema for a user's AI-generated songs and active/failed generation jobs.
+    -------------------------------------------------------
+    """
 
     songs: list[dict[str, Any]]
     jobs: list[GeneratedJobEntry]
@@ -151,7 +177,11 @@ class GeneratedFeedResponse(BaseModel):
 
 
 class AdminUpdateSongRequest(BaseModel):
-    """Schema for admin updates to song title, artists, or metadata."""
+    """
+    -------------------------------------------------------
+    Schema for admin updates to song title, artists, or metadata.
+    -------------------------------------------------------
+    """
 
     title: Optional[str] = None
     artist_ids: Optional[list[UUID]] = None
@@ -169,7 +199,11 @@ class AdminUpdateSongRequest(BaseModel):
 
 
 class AdminRequeueRequest(BaseModel):
-    """Schema for admin requests to enqueue specific enrichment or cover tasks."""
+    """
+    -------------------------------------------------------
+    Schema for admin requests to enqueue specific enrichment or cover tasks.
+    -------------------------------------------------------
+    """
 
     tasks: Optional[list[str]] = None
     mood: Optional[str] = None

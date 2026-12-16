@@ -17,6 +17,14 @@ interface AiBadgeProps {
   compact?: boolean;
 }
 
+/**
+ * -------------------------------------------------------
+ * Render the restrained AI Generated pill badge.
+ * -------------------------------------------------------
+ * @param props - optional compact size flag (AiBadgeProps)
+ * @returns badge element (JSX.Element)
+ * -------------------------------------------------------
+ */
 export function AiBadge({ compact = false }: AiBadgeProps) {
   return (
     <View

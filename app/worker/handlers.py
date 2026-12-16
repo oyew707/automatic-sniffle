@@ -54,7 +54,16 @@ _NATIVE_ML_AUDIO_EXTENSIONS = (".wav", ".mp3", ".flac")
 
 
 def _ensure_ml_compatible_audio(audio_path: str) -> str:
-    """Transcode non-WAV/MP3/FLAC uploads (e.g. .m4a) to a sibling .wav for ML helpers."""
+    """
+    -------------------------------------------------------
+    Transcode non-WAV/MP3/FLAC uploads (e.g. .m4a) to a sibling .wav for ML helpers.
+    -------------------------------------------------------
+    Parameters:
+       audio_path - local filesystem path to the audio file (str)
+    Returns:
+       result - returned value (str)
+    -------------------------------------------------------
+    """
     src = Path(audio_path)
     if src.suffix.lower() in _NATIVE_ML_AUDIO_EXTENSIONS:
         return str(src)
@@ -72,7 +81,18 @@ def _ensure_ml_compatible_audio(audio_path: str) -> str:
 
 
 def _meta_get(meta: Any, field: str, default: Any = None) -> Any:
-    """Read a metadata attribute from either a SongMetadata instance or a plain dict."""
+    """
+    -------------------------------------------------------
+    Read a metadata attribute from either a SongMetadata instance or a plain dict.
+    -------------------------------------------------------
+    Parameters:
+       meta - metadata model or dictionary (Any)
+       field - metadata attribute or key name (str)
+       default - fallback value when the field is absent (Any)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     if meta is None:
         return default
     if isinstance(meta, dict):
@@ -81,7 +101,16 @@ def _meta_get(meta: Any, field: str, default: Any = None) -> Any:
 
 
 def _require_song_id(job: Any) -> UUID:
-    """Extract and validate ``song_id`` from a queue job payload."""
+    """
+    -------------------------------------------------------
+    Extract and validate ``song_id`` from a queue job payload.
+    -------------------------------------------------------
+    Parameters:
+       job - dequeued homelab-queue job object (Any)
+    Returns:
+       result - returned value (UUID)
+    -------------------------------------------------------
+    """
     payload = getattr(job, "payload", None) or {}
     raw_song_id = payload.get("song_id")
     if not raw_song_id:
@@ -90,7 +119,16 @@ def _require_song_id(job: Any) -> UUID:
 
 
 def _require_song(job: Any) -> tuple[UUID, Song]:
-    """Fetch the target Song for a queue job, raising if absent."""
+    """
+    -------------------------------------------------------
+    Fetch the target Song for a queue job, raising if absent.
+    -------------------------------------------------------
+    Parameters:
+       job - dequeued homelab-queue job object (Any)
+    Returns:
+       result - returned value (tuple[UUID, Song])
+    -------------------------------------------------------
+    """
     song_id = _require_song_id(job)
     song = get_song(song_id=song_id)
     if song is None:
@@ -100,7 +138,16 @@ def _require_song(job: Any) -> tuple[UUID, Song]:
 
 @contextmanager
 def _download_song_to_tempfile(song: Song) -> Iterator[str]:
-    """Download ``song.meta['object_file']`` from Garage S3 into a cleaned temp dir."""
+    """
+    -------------------------------------------------------
+    Download ``song.meta['object_file']`` from Garage S3 into a cleaned temp dir.
+    -------------------------------------------------------
+    Parameters:
+       song - song model instance (Song)
+    Returns:
+       result - returned value (Iterator[str])
+    -------------------------------------------------------
+    """
     object_file = _meta_get(song.meta, "object_file")
     if not object_file or not str(object_file).strip():
         raise ValueError(f"Song {song.song_id} has no object_file in metadata")
@@ -119,7 +166,16 @@ def _download_song_to_tempfile(song: Song) -> Iterator[str]:
 
 
 def _compute_embedding(audio_path: str) -> list[float]:
-    """Compute a MERT audio embedding vector for a local audio file."""
+    """
+    -------------------------------------------------------
+    Compute a MERT audio embedding vector for a local audio file.
+    -------------------------------------------------------
+    Parameters:
+       audio_path - local filesystem path to the audio file (str)
+    Returns:
+       result - returned value (list[float])
+    -------------------------------------------------------
+    """
     from app.utils.recommendations import get_audio_embedding
 
     embeddings = get_audio_embedding([audio_path])
@@ -131,7 +187,16 @@ def _compute_embedding(audio_path: str) -> list[float]:
 
 
 def _compute_genres(audio_path: str) -> list[str]:
-    """Predict genre labels for a local audio file."""
+    """
+    -------------------------------------------------------
+    Predict genre labels for a local audio file.
+    -------------------------------------------------------
+    Parameters:
+       audio_path - local filesystem path to the audio file (str)
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
+    """
     from app.utils.genre_classifier import get_genre
 
     genres_batch = get_genre([audio_path])
@@ -141,7 +206,16 @@ def _compute_genres(audio_path: str) -> list[str]:
 
 
 def _compute_lyrics(audio_path: str) -> tuple[str, list[dict[str, Any]]]:
-    """Transcribe text and timestamped chunks for a local audio file."""
+    """
+    -------------------------------------------------------
+    Transcribe text and timestamped chunks for a local audio file.
+    -------------------------------------------------------
+    Parameters:
+       audio_path - local filesystem path to the audio file (str)
+    Returns:
+       result - returned value (tuple[str, list[dict[str, Any]]])
+    -------------------------------------------------------
+    """
     from app.utils.lyrics_generator import get_lyrics
 
     texts, chunks_batch = get_lyrics([audio_path])
@@ -151,7 +225,16 @@ def _compute_lyrics(audio_path: str) -> tuple[str, list[dict[str, Any]]]:
 
 
 def _extract_audio_features(audio_path: str) -> dict[str, Any]:
-    """Extract duration, BPM, musical key, and sample rate using librosa."""
+    """
+    -------------------------------------------------------
+    Extract duration, BPM, musical key, and sample rate using librosa.
+    -------------------------------------------------------
+    Parameters:
+       audio_path - local filesystem path to the audio file (str)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     import librosa
     import numpy as np
 
@@ -181,7 +264,17 @@ def _extract_audio_features(audio_path: str) -> dict[str, Any]:
 
 
 def _title_from_mood(mood: str, max_len: int = 60) -> str:
-    """Create a concise, title-cased track title from a mood prompt."""
+    """
+    -------------------------------------------------------
+    Create a concise, title-cased track title from a mood prompt.
+    -------------------------------------------------------
+    Parameters:
+       mood - user-supplied mood prompt for generation (str)
+       max_len - max len (int)
+    Returns:
+       result - returned value (str)
+    -------------------------------------------------------
+    """
     cleaned = " ".join((mood or "").split()).strip()
     if not cleaned:
         return "Sniffle AI Track"
@@ -199,7 +292,17 @@ def _title_from_mood(mood: str, max_len: int = 60) -> str:
 
 
 def _build_command(template: str, substitutions: dict[str, Any]) -> list[str]:
-    """Split a command template with ``shlex.split`` and substitute tokens safely."""
+    """
+    -------------------------------------------------------
+    Split a command template with ``shlex.split`` and substitute tokens safely.
+    -------------------------------------------------------
+    Parameters:
+       template - external CLI command template string (str)
+       substitutions - substitutions (dict[str, Any])
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
+    """
     tokens = shlex.split(template)
     if not tokens:
         raise ValueError("Command template resolved to an empty argument list")
@@ -214,7 +317,16 @@ def _build_command(template: str, substitutions: dict[str, Any]) -> list[str]:
 
 
 def _resolve_command_output(output_path: str) -> Path:
-    """Resolve the non-empty output file created by an external worker CLI."""
+    """
+    -------------------------------------------------------
+    Resolve the non-empty output file created by an external worker CLI.
+    -------------------------------------------------------
+    Parameters:
+       output_path - expected output file path produced by the command (str)
+    Returns:
+       result - returned value (Path)
+    -------------------------------------------------------
+    """
     expected = Path(output_path)
     if expected.exists() and expected.stat().st_size > 0:
         return expected
@@ -236,7 +348,18 @@ def _resolve_command_output(output_path: str) -> Path:
 def _run_external_command(
     env_var: str, substitutions: dict[str, Any], output_path: str
 ) -> tuple[bytes, Path]:
-    """Run a configured worker CLI command safely (no shell=True) and read output bytes."""
+    """
+    -------------------------------------------------------
+    Run a configured worker CLI command safely (no shell=True) and read output bytes.
+    -------------------------------------------------------
+    Parameters:
+       env_var - env var (str)
+       substitutions - substitutions (dict[str, Any])
+       output_path - expected output file path produced by the command (str)
+    Returns:
+       result - returned value (tuple[bytes, Path])
+    -------------------------------------------------------
+    """
     template = (os.getenv(env_var) or "").strip()
     if not template:
         raise RuntimeError(f"{env_var} environment variable is not configured")
@@ -256,7 +379,16 @@ def _run_external_command(
 
 
 def handle_get_embedding(job: Any) -> dict[str, Any]:
-    """Download audio from S3, compute its MERT embedding, and upsert it."""
+    """
+    -------------------------------------------------------
+    Download audio from S3, compute its MERT embedding, and upsert it.
+    -------------------------------------------------------
+    Parameters:
+       job - dequeued homelab-queue job object (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     song_id, song = _require_song(job)
     with _download_song_to_tempfile(song) as audio_path:
         embedding = _compute_embedding(audio_path)
@@ -269,7 +401,16 @@ def handle_get_embedding(job: Any) -> dict[str, Any]:
 
 
 def handle_get_genre(job: Any) -> dict[str, Any]:
-    """Download audio from S3, classify genres, and update ``songs.meta['genres']``."""
+    """
+    -------------------------------------------------------
+    Download audio from S3, classify genres, and update ``songs.meta['genres']``.
+    -------------------------------------------------------
+    Parameters:
+       job - dequeued homelab-queue job object (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     song_id, song = _require_song(job)
     with _download_song_to_tempfile(song) as audio_path:
         genres = _compute_genres(audio_path)
@@ -280,7 +421,16 @@ def handle_get_genre(job: Any) -> dict[str, Any]:
 
 
 def handle_get_lyrics(job: Any) -> dict[str, Any]:
-    """Download audio from S3, transcribe lyrics, and store normalized lyrics."""
+    """
+    -------------------------------------------------------
+    Download audio from S3, transcribe lyrics, and store normalized lyrics.
+    -------------------------------------------------------
+    Parameters:
+       job - dequeued homelab-queue job object (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     song_id, song = _require_song(job)
     with _download_song_to_tempfile(song) as audio_path:
         text, raw_chunks = _compute_lyrics(audio_path)
@@ -293,7 +443,16 @@ def handle_get_lyrics(job: Any) -> dict[str, Any]:
 
 
 def handle_get_audio_features(job: Any) -> dict[str, Any]:
-    """Download audio from S3, extract BPM/key/sample rate, and update song meta."""
+    """
+    -------------------------------------------------------
+    Download audio from S3, extract BPM/key/sample rate, and update song meta.
+    -------------------------------------------------------
+    Parameters:
+       job - dequeued homelab-queue job object (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     song_id, song = _require_song(job)
     with _download_song_to_tempfile(song) as audio_path:
         features = _extract_audio_features(audio_path)
@@ -314,7 +473,16 @@ def handle_get_audio_features(job: Any) -> dict[str, Any]:
 
 
 def handle_generate_song(job: Any) -> dict[str, Any]:
-    """Generate an AI track via ``AUDIO_CPP_CMD``, persist it, and chain follow-ups."""
+    """
+    -------------------------------------------------------
+    Generate an AI track via ``AUDIO_CPP_CMD``, persist it, and chain follow-ups.
+    -------------------------------------------------------
+    Parameters:
+       job - dequeued homelab-queue job object (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     payload = getattr(job, "payload", None) or {}
     user_id = str(payload.get("user_id") or "").strip()
     if not user_id:
@@ -428,7 +596,16 @@ def handle_generate_song(job: Any) -> dict[str, Any]:
 
 
 def handle_generate_cover_art(job: Any) -> dict[str, Any]:
-    """Generate cover art via ``COVER_ART_CMD``, upload to S3, and update song meta."""
+    """
+    -------------------------------------------------------
+    Generate cover art via ``COVER_ART_CMD``, upload to S3, and update song meta.
+    -------------------------------------------------------
+    Parameters:
+       job - dequeued homelab-queue job object (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     song_id, song = _require_song(job)
     payload = getattr(job, "payload", None) or {}
     title = str(payload.get("title") or song.title or "").strip()
@@ -488,7 +665,16 @@ TASK_HANDLERS: dict[str, Callable[[Any], dict[str, Any]]] = {
 
 
 def handle_job(job: Any) -> dict[str, Any]:
-    """Dispatch a dequeued ``homelab_queue`` job to the matching Sniffle handler."""
+    """
+    -------------------------------------------------------
+    Dispatch a dequeued ``homelab_queue`` job to the matching Sniffle handler.
+    -------------------------------------------------------
+    Parameters:
+       job - dequeued homelab-queue job object (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     task_type = getattr(job, "task_type", None)
     handler = TASK_HANDLERS.get(task_type)
     if handler is None:

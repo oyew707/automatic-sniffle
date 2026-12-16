@@ -30,6 +30,13 @@ const STATUS_LABEL: Record<GeneratedJob['status'], string> = {
   failed: 'Failed',
 };
 
+/**
+ * -------------------------------------------------------
+ * Render the Generated tab with quota count, active jobs, and AI tracks.
+ * -------------------------------------------------------
+ * @returns Generated tab screen (JSX.Element)
+ * -------------------------------------------------------
+ */
 export default function GeneratedScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();

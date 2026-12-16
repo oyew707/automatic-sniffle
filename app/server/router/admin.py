@@ -69,7 +69,16 @@ ALLOWED_COVER_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg", ".png", "
 
 
 def _parse_song_uuid(song_id: str) -> UUID:
-    """Validate and parse a song_id path parameter into a UUID (400 on failure)."""
+    """
+    -------------------------------------------------------
+    Validate and parse a song_id path parameter into a UUID (400 on failure).
+    -------------------------------------------------------
+    Parameters:
+       song_id - unique identifier of the target song (str)
+    Returns:
+       result - returned value (UUID)
+    -------------------------------------------------------
+    """
     try:
         return normalize_uuid(song_id)
     except ValueError as exc:
@@ -80,14 +89,32 @@ def _parse_song_uuid(song_id: str) -> UUID:
 
 
 def _parse_csv(raw: Optional[str]) -> list[str]:
-    """Split a comma-separated form string into stripped non-empty items."""
+    """
+    -------------------------------------------------------
+    Split a comma-separated form string into stripped non-empty items.
+    -------------------------------------------------------
+    Parameters:
+       raw - raw input value to normalize (Optional[str])
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
+    """
     if not raw:
         return []
     return [part.strip() for part in raw.split(",") if part.strip()]
 
 
 def _parse_optional_bool(raw: Optional[str]) -> Optional[bool]:
-    """Parse an optional form boolean string without coercing omitted values to False."""
+    """
+    -------------------------------------------------------
+    Parse an optional form boolean string without coercing omitted values to False.
+    -------------------------------------------------------
+    Parameters:
+       raw - raw input value to normalize (Optional[str])
+    Returns:
+       result - returned value (Optional[bool])
+    -------------------------------------------------------
+    """
     if raw is None:
         return None
     cleaned = raw.strip().lower()
@@ -104,7 +131,16 @@ def _parse_optional_bool(raw: Optional[str]) -> Optional[bool]:
 
 
 def _get_or_create_artists(artist_names: list[str]) -> list[UUID]:
-    """Look up or create Artist rows by name/username, preserving order."""
+    """
+    -------------------------------------------------------
+    Look up or create Artist rows by name/username, preserving order.
+    -------------------------------------------------------
+    Parameters:
+       artist_names - artist names (list[str])
+    Returns:
+       result - returned value (list[UUID])
+    -------------------------------------------------------
+    """
     artist_ids: list[UUID] = []
     seen_names: set[str] = set()
     for raw_name in artist_names:
@@ -130,7 +166,17 @@ def _get_or_create_artists(artist_names: list[str]) -> list[UUID]:
 def _get_or_create_album(
     album_name: Optional[str], artist_ids: list[UUID]
 ) -> Optional[Playlist]:
-    """Look up or create an album Playlist row by name."""
+    """
+    -------------------------------------------------------
+    Look up or create an album Playlist row by name.
+    -------------------------------------------------------
+    Parameters:
+       album_name - album name (Optional[str])
+       artist_ids - artist ids (list[UUID])
+    Returns:
+       result - returned value (Optional[Playlist])
+    -------------------------------------------------------
+    """
     if not album_name or not album_name.strip():
         return None
     clean_name = album_name.strip()
@@ -150,7 +196,14 @@ def _get_or_create_album(
 
 
 def _safe_get_ai_artist_id() -> Optional[UUID]:
-    """Best-effort lookup of the dedicated Sniffle AI artist UUID."""
+    """
+    -------------------------------------------------------
+    Best-effort lookup of the dedicated Sniffle AI artist UUID.
+    -------------------------------------------------------
+    Returns:
+       result - returned value (Optional[UUID])
+    -------------------------------------------------------
+    """
     try:
         artist = get_artist(username=AI_ARTIST_USERNAME)
         return artist.person_id if artist is not None else None
@@ -167,7 +220,20 @@ def _is_ai_song(
     artist_names: Optional[list[str]] = None,
     row_flag: Optional[bool] = None,
 ) -> bool:
-    """Determine whether a song belongs to the Sniffle AI catalog."""
+    """
+    -------------------------------------------------------
+    Determine whether a song belongs to the Sniffle AI catalog.
+    -------------------------------------------------------
+    Parameters:
+       artist_ids - artist ids (list[Any])
+       meta - metadata model or dictionary (dict[str, Any])
+       ai_artist_id - ai artist id (Optional[UUID])
+       artist_names - artist names (Optional[list[str]])
+       row_flag - row flag (Optional[bool])
+    Returns:
+       result - returned value (bool)
+    -------------------------------------------------------
+    """
     if row_flag:
         return True
     if meta.get("generated_for_user_id"):
@@ -178,12 +244,30 @@ def _is_ai_song(
 
 
 def _serialize_song(song: Song) -> dict[str, Any]:
-    """Serialize a Song model with rewritten cover URL and normalized lyrics."""
+    """
+    -------------------------------------------------------
+    Serialize a Song model with rewritten cover URL and normalized lyrics.
+    -------------------------------------------------------
+    Parameters:
+       song - song model instance (Song)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     return serialize_song_for_response(song)
 
 
 def _safe_delete_s3_keys(keys: list[str]) -> tuple[list[str], list[str]]:
-    """Best-effort deletion of S3 objects, returning (deleted_keys, warnings)."""
+    """
+    -------------------------------------------------------
+    Best-effort deletion of S3 objects, returning (deleted_keys, warnings).
+    -------------------------------------------------------
+    Parameters:
+       keys - keys (list[str])
+    Returns:
+       result - returned value (tuple[list[str], list[str]])
+    -------------------------------------------------------
+    """
     deleted_keys: list[str] = []
     warnings: list[str] = []
     for key in keys:
@@ -197,7 +281,17 @@ def _safe_delete_s3_keys(keys: list[str]) -> tuple[list[str], list[str]]:
 
 
 def _safe_enqueue_missing(song: Song, meta_dict: dict[str, Any]) -> list[str]:
-    """Best-effort enqueue of missing enrichment tasks for a newly ingested song."""
+    """
+    -------------------------------------------------------
+    Best-effort enqueue of missing enrichment tasks for a newly ingested song.
+    -------------------------------------------------------
+    Parameters:
+       song - song model instance (Song)
+       meta_dict - meta dict (dict[str, Any])
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
+    """
     try:
         artist_ids = song.artist_ids or []
         ai_artist_id = (
@@ -238,7 +332,27 @@ def _ingest_uploaded_song(
     genres_override: Optional[list[str]] = None,
     description_override: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Validate, extract tags, upload audio/cover to S3, persist to DB, and enqueue tasks."""
+    """
+    -------------------------------------------------------
+    Validate, extract tags, upload audio/cover to S3, persist to DB, and enqueue tasks.
+    -------------------------------------------------------
+    Parameters:
+       filename - original filename with extension (str)
+       audio_bytes - raw audio file bytes (bytes)
+       info_bytes - raw .info.json file bytes (Optional[bytes])
+       cover_bytes - cover bytes (Optional[bytes])
+       cover_ext - cover ext (Optional[str])
+       title_override - title override (Optional[str])
+       artists_override - artists override (Optional[list[str]])
+       album_override - album override (Optional[str])
+       release_date_override - release date override (Optional[str])
+       explicit_override - explicit override (Optional[bool])
+       genres_override - genres override (Optional[list[str]])
+       description_override - description override (Optional[str])
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     base_name = posixpath.basename((filename or "").replace("\\", "/"))
     ext = posixpath.splitext(base_name)[1].lower()
     if ext not in ALLOWED_AUDIO_EXTENSIONS:
@@ -343,7 +457,16 @@ def _ingest_uploaded_song(
 
 
 def _split_upload_path(filename: str) -> tuple[str, str, str, str]:
-    """Classify a batch upload path into (dir_lower, stem, ext_lower, kind)."""
+    """
+    -------------------------------------------------------
+    Classify a batch upload path into (dir_lower, stem, ext_lower, kind).
+    -------------------------------------------------------
+    Parameters:
+       filename - original filename with extension (str)
+    Returns:
+       result - returned value (tuple[str, str, str, str])
+    -------------------------------------------------------
+    """
     norm_path = (filename or "").replace("\\", "/").lstrip("./")
     dir_part = posixpath.dirname(norm_path).lower()
     base_name = posixpath.basename(norm_path)
@@ -364,7 +487,17 @@ def _split_upload_path(filename: str) -> tuple[str, str, str, str]:
 
 @router.get("/api/admin/me", status_code=status.HTTP_200_OK)
 def admin_me(request: Request, user_id: str = Depends(require_admin)):
-    """Return current admin session verification details for frontend navigation."""
+    """
+    -------------------------------------------------------
+    Return current admin session verification details for frontend navigation.
+    -------------------------------------------------------
+    Parameters:
+       request - incoming FastAPI request object (Request)
+       user_id - authenticated user identifier (str)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     return {
         "is_admin": True,
         "user_id": user_id,
@@ -375,7 +508,16 @@ def admin_me(request: Request, user_id: str = Depends(require_admin)):
 
 @router.get("/api/admin/songs", status_code=status.HTTP_200_OK, response_class=JSONResponse)
 def list_admin_songs(_: str = Depends(require_admin)):
-    """List all catalog songs with enrichment health flags and active queue tasks."""
+    """
+    -------------------------------------------------------
+    List all catalog songs with enrichment health flags and active queue tasks.
+    -------------------------------------------------------
+    Parameters:
+       _ - input parameter (str)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     try:
         rows = get_all_songs_with_health()
     except Exception as exc:
@@ -463,7 +605,26 @@ async def upload_single_song(
     genres: Optional[str] = Form(default=None),
     description: Optional[str] = Form(default=None),
 ):
-    """Upload a single audio track with optional cover, .info.json, and metadata overrides."""
+    """
+    -------------------------------------------------------
+    Upload a single audio track with optional cover, .info.json, and metadata overrides.
+    -------------------------------------------------------
+    Parameters:
+       _ - input parameter (str)
+       audio_file - audio file (UploadFile)
+       cover_file - cover file (Optional[UploadFile])
+       info_json - optional .info.json file upload (Optional[UploadFile])
+       title - title (Optional[str])
+       artists - artists (Optional[str])
+       album - album (Optional[str])
+       release_date - release date (Optional[str])
+       explicit - explicit (Optional[str])
+       genres - list of genre labels (Optional[str])
+       description - description (Optional[str])
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     audio_bytes = await audio_file.read()
     info_bytes = await info_json.read() if info_json is not None else None
 
@@ -522,7 +683,17 @@ async def upload_batch_songs(
     _: str = Depends(require_admin),
     files: list[UploadFile] = File(...),
 ):
-    """Upload a batch/folder of audio files paired by stem with .info.json and covers."""
+    """
+    -------------------------------------------------------
+    Upload a batch/folder of audio files paired by stem with .info.json and covers.
+    -------------------------------------------------------
+    Parameters:
+       _ - input parameter (str)
+       files - list of uploaded files for batch ingestion (list[UploadFile])
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     if not files:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -616,7 +787,16 @@ async def upload_batch_songs(
 
 @router.post("/api/admin/songs/scan-missing", status_code=status.HTTP_200_OK)
 def scan_missing_tasks(_: str = Depends(require_admin)):
-    """Scan all catalog songs and enqueue missing per-task enrichment jobs."""
+    """
+    -------------------------------------------------------
+    Scan all catalog songs and enqueue missing per-task enrichment jobs.
+    -------------------------------------------------------
+    Parameters:
+       _ - input parameter (str)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     try:
         rows = get_all_songs_with_health()
     except Exception as exc:
@@ -677,7 +857,18 @@ def patch_admin_song(
     payload: AdminUpdateSongRequest,
     _: str = Depends(require_admin),
 ):
-    """Update song title, artist_ids, and/or JSONB metadata fields."""
+    """
+    -------------------------------------------------------
+    Update song title, artist_ids, and/or JSONB metadata fields.
+    -------------------------------------------------------
+    Parameters:
+       song_id - unique identifier of the target song (str)
+       payload - payload (AdminUpdateSongRequest)
+       _ - input parameter (str)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     parsed_id = _parse_song_uuid(song_id)
     existing = get_song(song_id=parsed_id)
     if existing is None:
@@ -766,7 +957,17 @@ def patch_admin_song(
 
 @router.delete("/api/admin/songs/{song_id}", status_code=status.HTTP_200_OK)
 def delete_admin_song(song_id: str, _: str = Depends(require_admin)):
-    """Delete a song from Postgres and clean up its audio and S3 cover art objects."""
+    """
+    -------------------------------------------------------
+    Delete a song from Postgres and clean up its audio and S3 cover art objects.
+    -------------------------------------------------------
+    Parameters:
+       song_id - unique identifier of the target song (str)
+       _ - input parameter (str)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     parsed_id = _parse_song_uuid(song_id)
     deleted = delete_song(parsed_id)
     if deleted is None:
@@ -802,7 +1003,18 @@ def requeue_song_tasks(
     body: Optional[AdminRequeueRequest] = Body(default=None),
     _: str = Depends(require_admin),
 ):
-    """Force-enqueue specific tasks or detect and enqueue all missing tasks for a song."""
+    """
+    -------------------------------------------------------
+    Force-enqueue specific tasks or detect and enqueue all missing tasks for a song.
+    -------------------------------------------------------
+    Parameters:
+       song_id - unique identifier of the target song (str)
+       body - validated request body schema (Optional[AdminRequeueRequest])
+       _ - input parameter (str)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     parsed_id = _parse_song_uuid(song_id)
     try:
         song = get_song(song_id=parsed_id)

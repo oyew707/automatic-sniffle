@@ -23,6 +23,13 @@ import { useMobilePlayerStore } from '../../src/store/playerStore';
 import { colors, MIN_TOUCH_TARGET, radii, spacing } from '../../src/theme/tokens';
 import { formatDuration, isAiGeneratedSong } from '../../src/types';
 
+/**
+ * -------------------------------------------------------
+ * Render the Library screen with playlists, liked songs, and server switcher.
+ * -------------------------------------------------------
+ * @returns Library tab screen (JSX.Element)
+ * -------------------------------------------------------
+ */
 export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();

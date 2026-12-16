@@ -53,7 +53,16 @@ MAX_LIST_JOB_PAGES = 10
 
 
 def _meta_to_dict(song_meta: Any) -> dict[str, Any]:
-    """Normalize a SongMetadata model, dict, or None into a plain dictionary."""
+    """
+    -------------------------------------------------------
+    Normalize a SongMetadata model, dict, or None into a plain dictionary.
+    -------------------------------------------------------
+    Parameters:
+       song_meta - song metadata model or dictionary (Any)
+    Returns:
+       result - returned value (dict[str, Any])
+    -------------------------------------------------------
+    """
     if song_meta is None:
         return {}
     if isinstance(song_meta, dict):
@@ -64,7 +73,16 @@ def _meta_to_dict(song_meta: Any) -> dict[str, Any]:
 
 
 def _has_valid_embedding(embedding_vector: Optional[list[float]]) -> bool:
-    """Return True if an embedding vector is present, non-empty, and non-zero."""
+    """
+    -------------------------------------------------------
+    Return True if an embedding vector is present, non-empty, and non-zero.
+    -------------------------------------------------------
+    Parameters:
+       embedding_vector - audio embedding vector (Optional[list[float]])
+    Returns:
+       result - returned value (bool)
+    -------------------------------------------------------
+    """
     return (
         embedding_vector is not None
         and len(embedding_vector) > 0
@@ -73,14 +91,32 @@ def _has_valid_embedding(embedding_vector: Optional[list[float]]) -> bool:
 
 
 def _has_valid_genres(genres: Any) -> bool:
-    """Return True if at least one non-empty genre string is present."""
+    """
+    -------------------------------------------------------
+    Return True if at least one non-empty genre string is present.
+    -------------------------------------------------------
+    Parameters:
+       genres - list of genre labels (Any)
+    Returns:
+       result - returned value (bool)
+    -------------------------------------------------------
+    """
     if not genres or not isinstance(genres, (list, tuple, set)):
         return False
     return any(isinstance(g, str) and g.strip() for g in genres)
 
 
 def _has_valid_lyrics(lyrics: Any) -> bool:
-    """Return True if non-empty lyrics text or timestamped chunks are present."""
+    """
+    -------------------------------------------------------
+    Return True if non-empty lyrics text or timestamped chunks are present.
+    -------------------------------------------------------
+    Parameters:
+       lyrics - lyrics text or structured dictionary (Any)
+    Returns:
+       result - returned value (bool)
+    -------------------------------------------------------
+    """
     if not lyrics:
         return False
     if isinstance(lyrics, str):
@@ -98,7 +134,16 @@ def _has_valid_lyrics(lyrics: Any) -> bool:
 
 
 def _has_valid_audio_features(meta: dict[str, Any]) -> bool:
-    """Return True when bpm, key, and sampling_rate are all populated."""
+    """
+    -------------------------------------------------------
+    Return True when bpm, key, and sampling_rate are all populated.
+    -------------------------------------------------------
+    Parameters:
+       meta - metadata model or dictionary (dict[str, Any])
+    Returns:
+       result - returned value (bool)
+    -------------------------------------------------------
+    """
     bpm = meta.get("bpm") or 0
     key = meta.get("key") or ""
     sampling_rate = meta.get("sampling_rate") or 0
@@ -106,7 +151,16 @@ def _has_valid_audio_features(meta: dict[str, Any]) -> bool:
 
 
 def _resolve_queue(queue: Any) -> Any:
-    """Return the explicit queue or fall back to the lazy singleton client."""
+    """
+    -------------------------------------------------------
+    Return the explicit queue or fall back to the lazy singleton client.
+    -------------------------------------------------------
+    Parameters:
+       queue - homelab-queue client instance (Any)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     return queue if queue is not None else get_queue_client()
 
 
@@ -116,12 +170,22 @@ def detect_missing_tasks(
     *,
     is_ai_artist: bool = False,
 ) -> list[str]:
-    """Identify which granular enrichment tasks are still missing for a song.
+    """
+    -------------------------------------------------------
+    Identify which granular enrichment tasks are still missing for a song.
 
-    Detects missing/all-zero embeddings, empty genres, missing lyrics (skipped
-    when ``is_ai_artist=True`` since AI-generated instrumentals have no lyrics),
-    and missing audio features (``bpm <= 0``, empty ``key``, or
-    ``sampling_rate <= 0``).
+        Detects missing/all-zero embeddings, empty genres, missing lyrics (skipped
+        when ``is_ai_artist=True`` since AI-generated instrumentals have no lyrics),
+        and missing audio features (``bpm <= 0``, empty ``key``, or
+        ``sampling_rate <= 0``).
+    -------------------------------------------------------
+    Parameters:
+       song_meta - song metadata model or dictionary (dict)
+       embedding_vector - audio embedding vector (Optional[list[float]])
+       is_ai_artist - whether the song belongs to the Sniffle AI artist (bool)
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
     """
     meta = _meta_to_dict(song_meta)
     missing: list[str] = []
@@ -146,7 +210,20 @@ def enqueue_missing_tasks_for_song(
     is_ai_artist: bool = False,
     queue: Any = None,
 ) -> list[str]:
-    """Detect missing enrichment fields for a song and enqueue one deduped job per task."""
+    """
+    -------------------------------------------------------
+    Detect missing enrichment fields for a song and enqueue one deduped job per task.
+    -------------------------------------------------------
+    Parameters:
+       song_id - unique identifier of the target song (UUID | str)
+       song_meta - song metadata model or dictionary (dict)
+       embedding_vector - audio embedding vector (Optional[list[float]])
+       is_ai_artist - whether the song belongs to the Sniffle AI artist (bool)
+       queue - homelab-queue client instance (Any)
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
+    """
     missing = detect_missing_tasks(
         song_meta, embedding_vector, is_ai_artist=is_ai_artist
     )
@@ -177,7 +254,19 @@ def enqueue_specific_tasks(
     queue: Any = None,
     extra_payload: Optional[dict] = None,
 ) -> list[str]:
-    """Force-enqueue explicit task types for a song without deduplication."""
+    """
+    -------------------------------------------------------
+    Force-enqueue explicit task types for a song without deduplication.
+    -------------------------------------------------------
+    Parameters:
+       song_id - unique identifier of the target song (UUID | str)
+       tasks - explicit list of task names to enqueue (list[str])
+       queue - homelab-queue client instance (Any)
+       extra_payload - extra payload (Optional[dict])
+    Returns:
+       result - returned value (list[str])
+    -------------------------------------------------------
+    """
     for task in tasks:
         if task not in ALL_SNIFFLE_TASKS:
             raise ValueError(f"Unsupported Sniffle task type: {task}")
@@ -212,7 +301,19 @@ def enqueue_song_generation(
     *,
     queue: Any = None,
 ) -> Any:
-    """Enqueue an on-demand AI song generation job at high priority."""
+    """
+    -------------------------------------------------------
+    Enqueue an on-demand AI song generation job at high priority.
+    -------------------------------------------------------
+    Parameters:
+       user_id - authenticated user identifier (str)
+       mood - user-supplied mood prompt for generation (str)
+       duration_seconds - optional target audio duration in seconds (Optional[int])
+       queue - homelab-queue client instance (Any)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     client = _resolve_queue(queue)
     if client is None:
         logger.warning("Queue unavailable; cannot enqueue song generation job.")
@@ -239,7 +340,19 @@ def enqueue_cover_art_generation(
     mood: str = "",
     queue: Any = None,
 ) -> Any:
-    """Enqueue a deduped cover-art generation job for a song."""
+    """
+    -------------------------------------------------------
+    Enqueue a deduped cover-art generation job for a song.
+    -------------------------------------------------------
+    Parameters:
+       song_id - unique identifier of the target song (UUID | str)
+       title - title (str)
+       mood - user-supplied mood prompt for generation (str)
+       queue - homelab-queue client instance (Any)
+    Returns:
+       result - returned value (Any)
+    -------------------------------------------------------
+    """
     client = _resolve_queue(queue)
     if client is None:
         logger.warning(
@@ -265,7 +378,20 @@ def _list_jobs_paginated(
     task_type: Optional[str] = None,
     max_pages: int = MAX_LIST_JOB_PAGES,
 ) -> list[Any]:
-    """Fetch jobs across pages with ``offset`` up to a bounded ``max_pages`` cap."""
+    """
+    -------------------------------------------------------
+    Fetch jobs across pages with ``offset`` up to a bounded ``max_pages`` cap.
+    -------------------------------------------------------
+    Parameters:
+       client - client (Any)
+       status - status (str)
+       page_size - number of items per page (int)
+       task_type - Sniffle queue task name (Optional[str])
+       max_pages - maximum pagination pages to fetch (int)
+    Returns:
+       result - returned value (list[Any])
+    -------------------------------------------------------
+    """
     collected: list[Any] = []
     offset = 0
     for _ in range(max_pages):
@@ -286,7 +412,17 @@ def _list_jobs_paginated(
 
 
 def list_user_generation_jobs(user_id: str, *, queue: Any = None) -> list[dict]:
-    """List pending, processing, and failed ``generate_song`` jobs for ``user_id``."""
+    """
+    -------------------------------------------------------
+    List pending, processing, and failed ``generate_song`` jobs for ``user_id``.
+    -------------------------------------------------------
+    Parameters:
+       user_id - authenticated user identifier (str)
+       queue - homelab-queue client instance (Any)
+    Returns:
+       result - returned value (list[dict])
+    -------------------------------------------------------
+    """
     client = _resolve_queue(queue)
     if client is None:
         return []
@@ -322,7 +458,16 @@ def list_user_generation_jobs(user_id: str, *, queue: Any = None) -> list[dict]:
 
 
 def list_active_tasks_by_song(*, queue: Any = None) -> dict[str, list[str]]:
-    """Group active (pending and processing) task types by ``song_id``."""
+    """
+    -------------------------------------------------------
+    Group active (pending and processing) task types by ``song_id``.
+    -------------------------------------------------------
+    Parameters:
+       queue - homelab-queue client instance (Any)
+    Returns:
+       result - returned value (dict[str, list[str]])
+    -------------------------------------------------------
+    """
     client = _resolve_queue(queue)
     if client is None:
         return {}

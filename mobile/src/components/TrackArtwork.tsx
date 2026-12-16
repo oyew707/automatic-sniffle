@@ -20,6 +20,14 @@ interface TrackArtworkProps {
   borderRadius?: number;
 }
 
+/**
+ * -------------------------------------------------------
+ * Render local cover artwork, remote cover URL, or music icon fallback.
+ * -------------------------------------------------------
+ * @param props - song, pixel size, and optional border radius (TrackArtworkProps)
+ * @returns artwork view or image (JSX.Element)
+ * -------------------------------------------------------
+ */
 export function TrackArtwork({ song, size, borderRadius = radii.md }: TrackArtworkProps) {
   const remoteUri = song.meta?.cover_art;
 

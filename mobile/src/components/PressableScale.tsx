@@ -32,6 +32,14 @@ interface PressableScaleProps {
   accessibilityState?: AccessibilityState;
 }
 
+/**
+ * -------------------------------------------------------
+ * Render a pressable container with 120ms UI-thread scale feedback.
+ * -------------------------------------------------------
+ * @param props - press handler, accessibility props, and children (PressableScaleProps)
+ * @returns animated pressable wrapper (JSX.Element)
+ * -------------------------------------------------------
+ */
 export function PressableScale({
   onPress,
   disabled = false,

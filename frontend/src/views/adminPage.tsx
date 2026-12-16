@@ -902,6 +902,14 @@ interface AdminSongRowGroupProps {
   onConfirmDelete: () => void;
 }
 
+/**
+ * -------------------------------------------------------
+ * Render a catalog admin song row and its optional inline edit panel.
+ * -------------------------------------------------------
+ * @param props - song record, health state, and edit/delete callbacks (AdminSongRowGroupProps)
+ * @returns table row fragment (JSX.Element)
+ * -------------------------------------------------------
+ */
 function AdminSongRowGroup({
   song,
   cover,

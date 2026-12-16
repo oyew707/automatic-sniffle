@@ -34,6 +34,13 @@ import { formatDuration, isAiGeneratedSong, type Song } from '../../src/types';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const SNIFFLE_LOGO = require('../../assets/automatic_sniffle.png');
 
+/**
+ * -------------------------------------------------------
+ * Render the Home screen with greeting, Recently Played, Trending, and Weekly songs.
+ * -------------------------------------------------------
+ * @returns Home tab screen (JSX.Element)
+ * -------------------------------------------------------
+ */
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();

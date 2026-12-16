@@ -39,7 +39,22 @@ def _make_tagged_wav(
     duration_seconds: int = 2,
     cover_bytes: bytes | None = None,
 ) -> bytes:
-    """Build a valid minimal WAV file with optional ID3 tags and cover art."""
+    """
+    -------------------------------------------------------
+    Build a valid minimal WAV file with optional ID3 tags and cover art.
+    -------------------------------------------------------
+    Parameters:
+       title - title (str)
+       artists - artists (list[str] | None)
+       album - album (str)
+       date - date (str)
+       sample_rate - sample rate (int)
+       duration_seconds - optional target audio duration in seconds (int)
+       cover_bytes - cover bytes (bytes | None)
+    Returns:
+       result - returned value (bytes)
+    -------------------------------------------------------
+    """
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wav:
         wav.setnchannels(1)
@@ -74,15 +89,41 @@ def _make_tagged_wav(
 @mock_aws
 class TestAdminRouter(unittest.TestCase):
     def setUp(self):
+        """
+        -------------------------------------------------------
+        Setup helper.
+        -------------------------------------------------------
+        """
         self.s3 = boto3.client("s3", region_name="us-east-1")
         self.s3.create_bucket(Bucket="music-catalog")
 
     def _client(self, *, is_admin: bool = True, signed_in: bool = True):
+        """
+        -------------------------------------------------------
+        Client helper.
+        -------------------------------------------------------
+        Parameters:
+           is_admin - is admin (bool)
+           signed_in - signed in (bool)
+        Returns:
+           result - returned value (Any)
+        -------------------------------------------------------
+        """
         from app.db.repository.base_db import normalize_user_id
         from app.server import security
         from app.setup_app import create_app
 
         async def fake_verify(request: Request):
+            """
+            -------------------------------------------------------
+            Fake verify helper.
+            -------------------------------------------------------
+            Parameters:
+               request - incoming FastAPI request object (Request)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             uid = "user_admin1" if is_admin else "user_normal1"
             request.state.user_id = uid if signed_in else None
             request.state.user_uuid = normalize_user_id(uid) if signed_in else None
@@ -321,6 +362,17 @@ class TestAdminRouter(unittest.TestCase):
         )
 
         def echo_insert(song, audio_embedding=None):
+            """
+            -------------------------------------------------------
+            Echo insert helper.
+            -------------------------------------------------------
+            Parameters:
+               song - song model instance (Any)
+               audio_embedding - audio embedding vector (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             self.assertIsNone(audio_embedding)
             return song
 
@@ -413,6 +465,17 @@ class TestAdminRouter(unittest.TestCase):
         aid = uuid4()
 
         def fake_insert(song, audio_embedding=None):
+            """
+            -------------------------------------------------------
+            Fake insert helper.
+            -------------------------------------------------------
+            Parameters:
+               song - song model instance (Any)
+               audio_embedding - audio embedding vector (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return song
 
         info1 = json.dumps(
@@ -472,6 +535,17 @@ class TestAdminRouter(unittest.TestCase):
         aid = uuid4()
 
         def fake_insert(song, audio_embedding=None):
+            """
+            -------------------------------------------------------
+            Fake insert helper.
+            -------------------------------------------------------
+            Parameters:
+               song - song model instance (Any)
+               audio_embedding - audio embedding vector (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return song
 
         info1 = json.dumps(
@@ -524,6 +598,17 @@ class TestAdminRouter(unittest.TestCase):
         aid = uuid4()
 
         def fake_insert(song, audio_embedding=None):
+            """
+            -------------------------------------------------------
+            Fake insert helper.
+            -------------------------------------------------------
+            Parameters:
+               song - song model instance (Any)
+               audio_embedding - audio embedding vector (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return song
 
         disc1_info = json.dumps({"title": "Disc 1 Track", "artists": ["Artist A"]}).encode()

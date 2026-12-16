@@ -52,7 +52,16 @@ _TABLE_MODELS = (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Ensure DB tables exist on startup (best-effort) and close QueueClient on shutdown."""
+    """
+    -------------------------------------------------------
+    Ensure DB tables exist on startup (best-effort) and close QueueClient on shutdown.
+    -------------------------------------------------------
+    Parameters:
+       app - app (FastAPI)
+    Returns:
+       result - returned value (Iterator[Any])
+    -------------------------------------------------------
+    """
     del app
     try:
         for model in _TABLE_MODELS:

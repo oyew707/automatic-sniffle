@@ -89,6 +89,14 @@ const REGULAR_SONG: Song = {
   },
 };
 
+/**
+ * -------------------------------------------------------
+ * Test harness component mounting useTrackPreload with controlled props.
+ * -------------------------------------------------------
+ * @param props - next track, auth token, and preload toggle
+ * @returns null
+ * -------------------------------------------------------
+ */
 function PreloadHarness({
   nextTrack,
   authToken,

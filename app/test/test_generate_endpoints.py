@@ -20,16 +20,42 @@ from fastapi.testclient import TestClient
 
 
 class _FakeJobStatus(str, Enum):
+    """
+    -------------------------------------------------------
+    Fakejobstatus model/helper class.
+    -------------------------------------------------------
+    """
     PENDING = "pending"
 
 
 class TestGenerateEndpoints(unittest.TestCase):
     def _client(self, *, signed_in: bool = True, user_id: str = "user_lofi_1"):
+        """
+        -------------------------------------------------------
+        Client helper.
+        -------------------------------------------------------
+        Parameters:
+           signed_in - signed in (bool)
+           user_id - authenticated user identifier (str)
+        Returns:
+           result - returned value (Any)
+        -------------------------------------------------------
+        """
         from app.db.repository.base_db import normalize_user_id
         from app.server import security
         from app.setup_app import create_app
 
         async def fake_verify(request: Request):
+            """
+            -------------------------------------------------------
+            Fake verify helper.
+            -------------------------------------------------------
+            Parameters:
+               request - incoming FastAPI request object (Request)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             request.state.user_id = user_id if signed_in else None
             request.state.user_uuid = normalize_user_id(user_id) if signed_in else None
             request.state.user_payload = {"sub": user_id} if signed_in else None

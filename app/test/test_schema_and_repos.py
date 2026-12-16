@@ -238,6 +238,16 @@ class TestSchemaAndRepos(unittest.TestCase):
 
         @base_db.ttl_cache(maxsize=2, ttl=30.0)
         def cached_lookup(key: str) -> str:
+            """
+            -------------------------------------------------------
+            Cached lookup helper.
+            -------------------------------------------------------
+            Parameters:
+               key - object store key or lookup key (str)
+            Returns:
+               result - returned value (str)
+            -------------------------------------------------------
+            """
             nonlocal calls
             calls += 1
             return f"val:{key}:{calls}"

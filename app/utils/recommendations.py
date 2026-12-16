@@ -65,9 +65,29 @@ def get_audio_embedding(audio_path: list[str]) -> list[torch.Tensor]:
         """
 
         def _sanitize_parameters(self, **kwargs):
+            """
+            -------------------------------------------------------
+            Sanitize parameters helper.
+            -------------------------------------------------------
+            Parameters:
+               **kwargs - kwargs (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return {}, {}, {}
 
         def preprocess(self, path: str):
+            """
+            -------------------------------------------------------
+            Preprocess helper.
+            -------------------------------------------------------
+            Parameters:
+               path - path (str)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             waveform, sample_rate = torchaudio.load(path)
 
             target_sr = self.feature_extractor.sampling_rate
@@ -88,6 +108,16 @@ def get_audio_embedding(audio_path: list[str]) -> list[torch.Tensor]:
             return inputs
 
         def _forward(self, model_inputs):
+            """
+            -------------------------------------------------------
+            Forward helper.
+            -------------------------------------------------------
+            Parameters:
+               model_inputs - model inputs (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             model_dtype = next(self.model.parameters()).dtype
             model_inputs = {
                 k: v.to(self.device).to(model_dtype) for k, v in model_inputs.items()
@@ -99,6 +129,16 @@ def get_audio_embedding(audio_path: list[str]) -> list[torch.Tensor]:
             return model_outputs
 
         def postprocess(self, model_outputs):
+            """
+            -------------------------------------------------------
+            Postprocess helper.
+            -------------------------------------------------------
+            Parameters:
+               model_outputs - model outputs (Any)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             all_hidden_states = torch.stack(model_outputs.hidden_states)
             embeddings = all_hidden_states.mean(dim=0)
             time_features = torch.mean(embeddings, dim=1).squeeze(0)

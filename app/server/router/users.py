@@ -33,7 +33,17 @@ router = APIRouter()
 
 
 def _resolve_user_uuid(request: Request, user_id: str) -> UUID:
-    """Return the normalized Postgres UUID for the authenticated Clerk user."""
+    """
+    -------------------------------------------------------
+    Return the normalized Postgres UUID for the authenticated Clerk user.
+    -------------------------------------------------------
+    Parameters:
+       request - incoming FastAPI request object (Request)
+       user_id - authenticated user identifier (str)
+    Returns:
+       result - returned value (UUID)
+    -------------------------------------------------------
+    """
     return getattr(request.state, "user_uuid", None) or normalize_user_id(user_id)
 
 

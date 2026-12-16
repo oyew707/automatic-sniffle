@@ -25,6 +25,11 @@ from moto import mock_aws
 @mock_aws
 class TestStreamingAndAuth(unittest.TestCase):
     def setUp(self):
+        """
+        -------------------------------------------------------
+        Setup helper.
+        -------------------------------------------------------
+        """
         self.s3 = boto3.client("s3", region_name="us-east-1")
         self.s3.create_bucket(Bucket="music-catalog")
         self.audio_bytes = b"fLaC" + bytes(range(256)) * 40  # 10,244 bytes
@@ -37,12 +42,34 @@ class TestStreamingAndAuth(unittest.TestCase):
         )
 
     def _build_client(self, *, signed_in: bool, role: str | None = None, user_id: str = "user_regular123"):
+        """
+        -------------------------------------------------------
+        Build client helper.
+        -------------------------------------------------------
+        Parameters:
+           signed_in - signed in (bool)
+           role - role (str | None)
+           user_id - authenticated user identifier (str)
+        Returns:
+           result - returned value (Any)
+        -------------------------------------------------------
+        """
         from fastapi import Request
 
         from app.server import security
         from app.setup_app import create_app
 
         async def fake_verify(request: Request):
+            """
+            -------------------------------------------------------
+            Fake verify helper.
+            -------------------------------------------------------
+            Parameters:
+               request - incoming FastAPI request object (Request)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             if signed_in:
                 from app.db.repository.base_db import normalize_user_id
 
@@ -308,14 +335,44 @@ class TestStreamingAndAuth(unittest.TestCase):
 
         @test_app.get("/_auth")
         def auth_only(user_id: str = Depends(security.require_auth)):
+            """
+            -------------------------------------------------------
+            Auth only helper.
+            -------------------------------------------------------
+            Parameters:
+               user_id - authenticated user identifier (str)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return {"user_id": user_id}
 
         @test_app.get("/_admin")
         def admin_only(user_id: str = Depends(security.require_admin)):
+            """
+            -------------------------------------------------------
+            Admin only helper.
+            -------------------------------------------------------
+            Parameters:
+               user_id - authenticated user identifier (str)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return {"admin_id": user_id}
 
         @test_app.get("/api/stream/test-song")
         def stream_only(user_id: str = Depends(security.require_auth)):
+            """
+            -------------------------------------------------------
+            Stream only helper.
+            -------------------------------------------------------
+            Parameters:
+               user_id - authenticated user identifier (str)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return {"user_id": user_id}
 
         fake_clerk = MagicMock()
@@ -436,6 +493,16 @@ class TestStreamingAndAuth(unittest.TestCase):
 
         with patch.object(playlists_router, "create_playlist") as mock_create:
             def _echo(pl):
+                """
+                -------------------------------------------------------
+                Echo helper.
+                -------------------------------------------------------
+                Parameters:
+                   pl - pl (Any)
+                Returns:
+                   result - returned value (Any)
+                -------------------------------------------------------
+                """
                 return pl
 
             mock_create.side_effect = _echo
@@ -479,6 +546,16 @@ class TestStreamingAndAuth(unittest.TestCase):
 
         @fake_app.get("/_whoami", dependencies=[Depends(security.verify_request)])
         def whoami(request: Request):
+            """
+            -------------------------------------------------------
+            Whoami helper.
+            -------------------------------------------------------
+            Parameters:
+               request - incoming FastAPI request object (Request)
+            Returns:
+               result - returned value (Any)
+            -------------------------------------------------------
+            """
             return {
                 "user_id": request.state.user_id,
                 "user_uuid": request.state.user_uuid,

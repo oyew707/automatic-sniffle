@@ -252,6 +252,14 @@ let catalogState: AdminSongRecord[] = INITIAL_SONGS.map((s) => ({ ...s, meta: { 
 let generatedJobsState: GeneratedJob[] = INITIAL_JOBS.map((j) => ({ ...j }));
 let idCounter = 100;
 
+/**
+ * -------------------------------------------------------
+ * Convert an in-memory AdminSongRecord into a public Song object.
+ * -------------------------------------------------------
+ * @param rec - admin song record (AdminSongRecord)
+ * @returns Song object (Song)
+ * -------------------------------------------------------
+ */
 function toSong(rec: AdminSongRecord): Song {
   return {
     song_id: rec.song_id,
@@ -267,6 +275,13 @@ function toSong(rec: AdminSongRecord): Song {
   };
 }
 
+/**
+ * -------------------------------------------------------
+ * Return all mock catalog songs as SongIndexEntry items.
+ * -------------------------------------------------------
+ * @returns list of song index entries (SongIndexEntry[])
+ * -------------------------------------------------------
+ */
 export function mockGetSongIndex(): SongIndexEntry[] {
   return catalogState.map((rec) => ({
     song_id: rec.song_id,
@@ -281,6 +296,14 @@ export function mockGetSongIndex(): SongIndexEntry[] {
   }));
 }
 
+/**
+ * -------------------------------------------------------
+ * Look up SongMetadata for a song ID in the mock catalog.
+ * -------------------------------------------------------
+ * @param songId - target song identifier (string)
+ * @returns song metadata object (SongMetadata)
+ * -------------------------------------------------------
+ */
 export function mockGetSongMetadata(songId: string): SongMetadata {
   const found = catalogState.find((s) => s.song_id === songId);
   if (!found) {
@@ -289,15 +312,38 @@ export function mockGetSongMetadata(songId: string): SongMetadata {
   return found.meta;
 }
 
+/**
+ * -------------------------------------------------------
+ * Return index entries for all mock playlists.
+ * -------------------------------------------------------
+ * @returns playlist index entries (PlaylistIndexEntry[])
+ * -------------------------------------------------------
+ */
 export function mockGetPlaylistIndex(): PlaylistIndexEntry[] {
   return MOCK_PLAYLISTS.map((p) => ({ playlist_id: p.playlist_id, name: p.name }));
 }
 
+/**
+ * -------------------------------------------------------
+ * Fetch a single mock playlist by ID.
+ * -------------------------------------------------------
+ * @param playlistId - target playlist identifier (string)
+ * @returns playlist metadata (Playlist)
+ * -------------------------------------------------------
+ */
 export function mockGetPlaylist(playlistId: string): Playlist {
   const found = MOCK_PLAYLISTS.find((p) => p.playlist_id === playlistId) ?? MOCK_PLAYLISTS[0];
   return found;
 }
 
+/**
+ * -------------------------------------------------------
+ * Return all songs belonging to a mock playlist.
+ * -------------------------------------------------------
+ * @param playlistId - target playlist identifier (string)
+ * @returns list of songs in the playlist (Song[])
+ * -------------------------------------------------------
+ */
 export function mockGetPlaylistSongs(playlistId: string): Song[] {
   if (playlistId === 'pl-generated') {
     return catalogState.filter((s) => s.ai_generated).map(toSong);
@@ -305,22 +351,59 @@ export function mockGetPlaylistSongs(playlistId: string): Song[] {
   return catalogState.map(toSong);
 }
 
+/**
+ * -------------------------------------------------------
+ * Return index entries for all mock artists.
+ * -------------------------------------------------------
+ * @returns artist index entries (ArtistIndexEntry[])
+ * -------------------------------------------------------
+ */
 export function mockGetArtistIndex(): ArtistIndexEntry[] {
   return MOCK_ARTISTS.map((a) => ({ person_id: a.person_id, name: a.name }));
 }
 
+/**
+ * -------------------------------------------------------
+ * Fetch a single mock artist by ID.
+ * -------------------------------------------------------
+ * @param artistId - target artist identifier (string)
+ * @returns artist metadata (Artist)
+ * -------------------------------------------------------
+ */
 export function mockGetArtist(artistId: string): Artist {
   return MOCK_ARTISTS.find((a) => a.person_id === artistId) ?? MOCK_ARTISTS[0];
 }
 
+/**
+ * -------------------------------------------------------
+ * Return all catalog songs credited to a mock artist.
+ * -------------------------------------------------------
+ * @param artistId - target artist identifier (string)
+ * @returns list of songs by the artist (Song[])
+ * -------------------------------------------------------
+ */
 export function mockGetArtistSongs(artistId: string): Song[] {
   return catalogState.filter((s) => s.artist_ids.includes(artistId)).map(toSong);
 }
 
+/**
+ * -------------------------------------------------------
+ * Return admin identity info for offline preview mode.
+ * -------------------------------------------------------
+ * @returns admin status response (AdminMeResponse)
+ * -------------------------------------------------------
+ */
 export function mockGetAdminMe(): AdminMeResponse {
   return { is_admin: true, user_id: 'mock-admin-user' };
 }
 
+/**
+ * -------------------------------------------------------
+ * Return all mock catalog tracks with computed missing_tasks.
+ * -------------------------------------------------------
+ * @returns admin song records (AdminSongRecord[])
+ * -------------------------------------------------------
+ */
 export function mockGetAdminSongs(): AdminSongRecord[] {
   return catalogState.map((rec) => ({
     ...rec,
@@ -330,6 +413,14 @@ export function mockGetAdminSongs(): AdminSongRecord[] {
 
 export const MAX_GENERATED_SONGS_PER_USER = 20;
 
+/**
+ * -------------------------------------------------------
+ * Enqueue a mock AI song generation job, enforcing the 20-track cap.
+ * -------------------------------------------------------
+ * @param payload - mood prompt and optional duration (GenerateSongPayload)
+ * @returns queued job metadata (GenerateSongResponse)
+ * -------------------------------------------------------
+ */
 export function mockGenerateSong(payload: GenerateSongPayload): GenerateSongResponse {
   const completedCount = catalogState.filter((s) => s.ai_generated).length;
   const activeCount = generatedJobsState.filter(
@@ -361,6 +452,13 @@ export function mockGenerateSong(payload: GenerateSongPayload): GenerateSongResp
   };
 }
 
+/**
+ * -------------------------------------------------------
+ * Return mock Sniffle AI tracks, active jobs, and remaining quota.
+ * -------------------------------------------------------
+ * @returns generated feed payload (GeneratedFeedResponse)
+ * -------------------------------------------------------
+ */
 export function mockGetGeneratedFeed(): GeneratedFeedResponse {
   const songs = catalogState.filter((s) => s.ai_generated).map(toSong);
   const activeCount = generatedJobsState.filter(
@@ -374,6 +472,14 @@ export function mockGetGeneratedFeed(): GeneratedFeedResponse {
   };
 }
 
+/**
+ * -------------------------------------------------------
+ * Simulate uploading a single track into the in-memory mock catalog.
+ * -------------------------------------------------------
+ * @param formData - multipart upload payload (FormData)
+ * @returns created song and enqueued task names (AdminUploadResult)
+ * -------------------------------------------------------
+ */
 export function mockUploadAdminSong(formData: FormData): AdminUploadResult {
   idCounter += 1;
   const audioFile = formData.get('audio') as File | null;
@@ -419,6 +525,14 @@ export function mockUploadAdminSong(formData: FormData): AdminUploadResult {
   return { song: toSong(record), enqueued_tasks: enqueuedTasks };
 }
 
+/**
+ * -------------------------------------------------------
+ * Simulate uploading a batch of audio files into the mock catalog.
+ * -------------------------------------------------------
+ * @param formData - multipart batch upload payload (FormData)
+ * @returns per-file succeeded and failed upload summary (AdminBatchUploadResult)
+ * -------------------------------------------------------
+ */
 export function mockUploadAdminSongsBatch(formData: FormData): AdminBatchUploadResult {
   const files = formData.getAll('files') as File[];
   const audioFiles = files.filter((f) => /\.(flac|mp3|wav|m4a)$/i.test(f.name));
@@ -432,6 +546,15 @@ export function mockUploadAdminSongsBatch(formData: FormData): AdminBatchUploadR
   return { succeeded, failed: [] };
 }
 
+/**
+ * -------------------------------------------------------
+ * Apply metadata edits to a song in the in-memory mock catalog.
+ * -------------------------------------------------------
+ * @param songId - target song identifier (string)
+ * @param payload - partial metadata update fields (AdminUpdateSongPayload)
+ * @returns updated song record (Song)
+ * -------------------------------------------------------
+ */
 export function mockUpdateAdminSong(songId: string, payload: AdminUpdateSongPayload): Song {
   const idx = catalogState.findIndex((s) => s.song_id === songId);
   if (idx === -1) {
@@ -459,11 +582,28 @@ export function mockUpdateAdminSong(songId: string, payload: AdminUpdateSongPayl
   return toSong(updated);
 }
 
+/**
+ * -------------------------------------------------------
+ * Remove a song from the in-memory mock catalog.
+ * -------------------------------------------------------
+ * @param songId - target song identifier (string)
+ * @returns deletion summary (AdminDeleteResult)
+ * -------------------------------------------------------
+ */
 export function mockDeleteAdminSong(songId: string): AdminDeleteResult {
   catalogState = catalogState.filter((s) => s.song_id !== songId);
   return { deleted: true, song_id: songId, deleted_s3_keys: [`songs/${songId}.flac`] };
 }
 
+/**
+ * -------------------------------------------------------
+ * Re-queue missing or explicit enrichment tasks for a mock song.
+ * -------------------------------------------------------
+ * @param songId - target song identifier (string)
+ * @param tasks - optional task list or null for all missing (string[] | null)
+ * @returns re-queued task names (AdminRequeueResult)
+ * -------------------------------------------------------
+ */
 export function mockRequeueAdminSong(songId: string, tasks: string[] | null): AdminRequeueResult {
   const idx = catalogState.findIndex((s) => s.song_id === songId);
   if (idx === -1) {
@@ -476,6 +616,13 @@ export function mockRequeueAdminSong(songId: string, tasks: string[] | null): Ad
   return { song_id: songId, enqueued_tasks: toQueue };
 }
 
+/**
+ * -------------------------------------------------------
+ * Scan all mock catalog tracks and enqueue every missing enrichment task.
+ * -------------------------------------------------------
+ * @returns scan and enqueue summary (AdminScanMissingResult)
+ * -------------------------------------------------------
+ */
 export function mockScanMissingEnrichments(): AdminScanMissingResult {
   const byTask: Record<string, number> = {};
   let jobsEnqueued = 0;

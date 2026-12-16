@@ -27,7 +27,6 @@ const PRELOAD_RANGE = 'bytes=0-262143';
  * @param nextTrack - Next Song in the playback queue (Song | undefined)
  * @param authToken - Clerk JWT bearer token for authenticated stream requests (string | null)
  * @param shouldPreload - Whether preloading threshold has been reached (boolean)
- * @returns void
  * -------------------------------------------------------
  */
 export function useTrackPreload(

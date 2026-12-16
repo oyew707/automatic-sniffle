@@ -35,14 +35,33 @@ _INITIAL_OBJSTORE_PORT = OBJSTORE_PORT
 def _resolve_setting(
     current_val: str, initial_val: str, env_var: str, default: str
 ) -> str:
-    """Honor monkeypatched module attributes, else resolve dynamically from env."""
+    """
+    -------------------------------------------------------
+    Honor monkeypatched module attributes, else resolve dynamically from env.
+    -------------------------------------------------------
+    Parameters:
+       current_val - current val (str)
+       initial_val - initial val (str)
+       env_var - env var (str)
+       default - fallback value when the field is absent (str)
+    Returns:
+       result - returned value (str)
+    -------------------------------------------------------
+    """
     if current_val != initial_val:
         return current_val
     return os.getenv(env_var) or default
 
 
 def _get_postgres_credentials() -> tuple[str, str]:
-    """Read PostgreSQL credentials with fallback from RELDB_* to POSTGRES_*."""
+    """
+    -------------------------------------------------------
+    Read PostgreSQL credentials with fallback from RELDB_* to POSTGRES_*.
+    -------------------------------------------------------
+    Returns:
+       result - returned value (tuple[str, str])
+    -------------------------------------------------------
+    """
     username = os.getenv("RELDB_USER") or os.getenv("POSTGRES_USERNAME")
     password = os.getenv("RELDB_PASS") or os.getenv("POSTGRES_PASSWORD")
     assert username is not None, "Please set username to RELDB_USER or POSTGRES_USERNAME env variable"
@@ -104,8 +123,6 @@ def get_s3_client() -> boto3.client:
     -------------------------------------------------------
     Gets a boto3 S3 client. Garage is a local S3 compatible object storage service
     -------------------------------------------------------
-    Parameters:
-       None
     Returns:
        client - boto3 S3 client object (boto3.client)
     -------------------------------------------------------
