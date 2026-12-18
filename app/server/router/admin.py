@@ -186,7 +186,7 @@ def _get_or_create_album(
                 playlist_id=uuid4(),
                 name=clean_name,
                 description=None,
-                user_ids=artist_ids,
+                user_ids=[str(aid) for aid in artist_ids],
                 is_album=True,
                 public=True,
             )
@@ -890,6 +890,10 @@ def patch_admin_song(
     new_artist_ids: Optional[list[UUID]] = None
     if "artist_ids" in fields_set and payload.artist_ids is not None:
         new_artist_ids = payload.artist_ids
+    elif "artists" in fields_set and payload.artists is not None:
+        cleaned_artists = [a.strip() for a in payload.artists if a and a.strip()]
+        if cleaned_artists:
+            new_artist_ids = _get_or_create_artists(cleaned_artists)
 
     meta_updates: dict[str, Any] = {}
     if "genres" in fields_set:

@@ -14,7 +14,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { AdminPage } from '../src/views/adminPage';
 import * as api from '../src/api';
-import type { AdminSongRecord } from '../src/types';
+import type { AdminSongRecord, AdminUploadResult } from '../src/types';
 
 const mockGetToken = jest.fn<() => Promise<string | null>>();
 
@@ -152,20 +152,20 @@ describe('AdminPage', () => {
     await waitFor(() => {
       expect(mockedApi.uploadAdminSong).toHaveBeenCalledTimes(1);
     });
+    const sentFormData = mockedApi.uploadAdminSong.mock.calls[0][0] as FormData;
+    expect(sentFormData.get('audio_file')).toBe(file);
+    expect(sentFormData.get('title')).toBe('Midnight Loop');
+    expect(sentFormData.get('artists')).toBe('DJ Test');
     expect(await screen.findByText(/uploaded "Midnight Loop"/i)).toBeInTheDocument();
   });
 
-  test('pairs batch folder files (.flac + .info.json + .jpg) and submits batch upload', async () => {
-    mockedApi.uploadAdminSongsBatch.mockResolvedValueOnce({
-      succeeded: [
-        {
-          filename: 'track01.flac',
-          song: SAMPLE_ADMIN_SONGS[0],
-          enqueued_tasks: ['get_embedding'],
-        },
-      ],
-      failed: [{ filename: 'broken.mp3', error: 'Unsupported codec' }],
-    });
+  test('pairs batch folder files (.flac + .info.json + .jpg) and uploads tracks sequentially', async () => {
+    mockedApi.uploadAdminSong
+      .mockRejectedValueOnce(new Error('Unsupported codec'))
+      .mockResolvedValueOnce({
+        song: SAMPLE_ADMIN_SONGS[0],
+        enqueued_tasks: ['get_embedding'],
+      });
 
     render(<AdminPage />);
     await screen.findByText('Feather');
@@ -188,10 +188,47 @@ describe('AdminPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /upload 2 tracks/i }));
 
     await waitFor(() => {
-      expect(mockedApi.uploadAdminSongsBatch).toHaveBeenCalledTimes(1);
+      expect(mockedApi.uploadAdminSong).toHaveBeenCalledTimes(2);
     });
+    const secondCallFd = mockedApi.uploadAdminSong.mock.calls[1][0] as FormData;
+    expect((secondCallFd.get('audio_file') as File)?.name).toBe('track01.flac');
+    expect((secondCallFd.get('info_json') as File)?.name).toBe('track01.info.json');
+    expect((secondCallFd.get('cover_file') as File)?.name).toBe('track01.jpg');
+    expect(typeof mockedApi.uploadAdminSong.mock.calls[1][2]).toBe('function');
     expect(await screen.findByText(/batch complete: 1 uploaded, 1 failed/i)).toBeInTheDocument();
     expect(screen.getByText(/Unsupported codec/i)).toBeInTheDocument();
+  });
+
+  test('renders tqdm-style progress bar with live percentage while uploading', async () => {
+    let resolveUpload!: (val: AdminUploadResult) => void;
+    mockedApi.uploadAdminSong.mockImplementationOnce((_fd, _token, onProgress) => {
+      onProgress?.({ loaded: 512 * 1024, total: 1024 * 1024, percent: 50 });
+      return new Promise<AdminUploadResult>((resolve) => {
+        resolveUpload = resolve;
+      });
+    });
+
+    render(<AdminPage />);
+    await screen.findByText('Feather');
+
+    fireEvent.click(screen.getByRole('button', { name: /upload songs/i }));
+    const audioInput = screen.getByLabelText(/audio file/i) as HTMLInputElement;
+    const file = new File(['audio-bytes'], 'midnight.flac', { type: 'audio/flac' });
+    fireEvent.change(audioInput, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: /upload & queue enrichment/i }));
+
+    const bar = await screen.findByRole('progressbar');
+    await waitFor(() => {
+      expect(bar).toHaveAttribute('aria-valuenow', '50');
+    });
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getByText(/512\.0 KB \/ 1\.0 MB/i)).toBeInTheDocument();
+
+    resolveUpload({
+      song: SAMPLE_ADMIN_SONGS[0],
+      enqueued_tasks: ['get_embedding'],
+    });
+    expect(await screen.findByText(/uploaded "Feather"/i)).toBeInTheDocument();
   });
 
   test('expands inline edit row, saves PATCH, and supports cancel', async () => {

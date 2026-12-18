@@ -250,3 +250,4 @@ dist-ssr
 *.sln
 *.sw?
 *.continue/
+toadd/*

@@ -17,6 +17,7 @@ import type {
     GenerateSongPayload, GenerateSongResponse, GeneratedFeedResponse,
     AdminMeResponse, AdminSongRecord, AdminUploadResult, AdminBatchUploadResult,
     AdminUpdateSongPayload, AdminDeleteResult, AdminRequeueResult, AdminScanMissingResult,
+    UploadProgress,
 } from './types';
 import { BASE_URL, USE_MOCK_DATA } from './env';
 import {
@@ -540,15 +541,91 @@ export function getAdminSongs(authtoken: string): Promise<AdminSongRecord[]> {
 
 /**
  * -------------------------------------------------------
+ * Make multipart FormData POST request via XHR so callers receive
+ * real-time byte-level upload progress updates.
+ * -------------------------------------------------------
+ * @param path - API endpoint path (string)
+ * @param formData - Multipart form payload (FormData)
+ * @param authtoken - Clerk JWT bearer token (string | undefined)
+ * @param onProgress - Progress callback receiving loaded/total/percent ((p: UploadProgress) => void)
+ * @returns Parsed JSON response (Promise<T>)
+ * -------------------------------------------------------
+ */
+function mutateFormDataWithProgress<T>(
+    path: string,
+    formData: FormData,
+    authtoken: string | undefined,
+    onProgress: (progress: UploadProgress) => void,
+): Promise<T> {
+    if (!authtoken) {
+        return Promise.reject(new Error(`Authentication token is required for POST request to ${path}`));
+    }
+    return new Promise<T>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${BASE_URL}${path}`);
+        xhr.setRequestHeader('Authorization', `Bearer ${authtoken}`);
+
+        xhr.upload.onprogress = (evt) => {
+            if (!evt.lengthComputable || evt.total <= 0) return;
+            const percent = Math.min(100, Math.round((evt.loaded / evt.total) * 100));
+            onProgress({ loaded: evt.loaded, total: evt.total, percent });
+        };
+
+        xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+                try {
+                    resolve(JSON.parse(xhr.responseText) as T);
+                } catch {
+                    reject(new Error(`Invalid JSON response from ${path}`));
+                }
+                return;
+            }
+            try {
+                const errBody = JSON.parse(xhr.responseText) as { detail?: string };
+                if (errBody && typeof errBody.detail === 'string' && errBody.detail.trim()) {
+                    reject(new Error(errBody.detail));
+                    return;
+                }
+            } catch {
+                // Fall back to HTTP status error below
+            }
+            reject(new Error(`Request to ${path} failed: ${xhr.status} ${xhr.statusText}`));
+        };
+
+        xhr.onerror = () => {
+            reject(new Error(`Network error uploading to ${path}`));
+        };
+
+        xhr.onabort = () => {
+            reject(new Error(`Upload to ${path} was cancelled`));
+        };
+
+        xhr.send(formData);
+    });
+}
+
+/**
+ * -------------------------------------------------------
  * Upload a single audio track with optional cover, .info.json, and overrides.
  * -------------------------------------------------------
  * @param formData - Multipart form payload (FormData)
  * @param authtoken - Clerk JWT bearer token (string)
+ * @param onProgress - Optional byte-level upload progress callback ((p: UploadProgress) => void)
  * @returns Created song and enqueued enrichment tasks (Promise<AdminUploadResult>)
  * -------------------------------------------------------
  */
-export function uploadAdminSong(formData: FormData, authtoken: string): Promise<AdminUploadResult> {
-    if (USE_MOCK_DATA) return Promise.resolve(mockUploadAdminSong(formData));
+export function uploadAdminSong(
+    formData: FormData,
+    authtoken: string,
+    onProgress?: (progress: UploadProgress) => void,
+): Promise<AdminUploadResult> {
+    if (USE_MOCK_DATA) {
+        onProgress?.({ loaded: 1, total: 1, percent: 100 });
+        return Promise.resolve(mockUploadAdminSong(formData));
+    }
+    if (onProgress) {
+        return mutateFormDataWithProgress<AdminUploadResult>('/api/admin/songs', formData, authtoken, onProgress);
+    }
     return mutateFormData<AdminUploadResult>('/api/admin/songs', formData, authtoken);
 }
 

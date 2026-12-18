@@ -167,6 +167,12 @@ export interface AdminSongRecord {
   updated_at?: string | null;
 }
 
+export interface UploadProgress {
+  loaded: number;
+  total: number;
+  percent: number;
+}
+
 export interface AdminUploadResult {
   song: Song;
   enqueued_tasks: string[];

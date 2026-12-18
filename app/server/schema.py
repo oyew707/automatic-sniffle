@@ -184,6 +184,7 @@ class AdminUpdateSongRequest(BaseModel):
 
     title: Optional[str] = None
     artist_ids: Optional[list[UUID]] = None
+    artists: Optional[list[str]] = None
     genres: Optional[list[str]] = None
     bpm: Optional[int] = None
     key: Optional[str] = None

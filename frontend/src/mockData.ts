@@ -498,7 +498,7 @@ export function mockGetGeneratedFeed(): GeneratedFeedResponse {
  */
 export function mockUploadAdminSong(formData: FormData): AdminUploadResult {
   idCounter += 1;
-  const audioFile = formData.get('audio') as File | null;
+  const audioFile = (formData.get('audio_file') ?? formData.get('audio')) as File | null;
   const rawTitle = (formData.get('title') as string | null)?.trim();
   const title = rawTitle || (audioFile ? audioFile.name.replace(/\.[^.]+$/, '') : `Uploaded Track ${idCounter}`);
   const rawArtists = (formData.get('artists') as string | null)?.trim();

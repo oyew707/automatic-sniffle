@@ -37,15 +37,26 @@ pip install yt-dlp mutagen
 
 3. Download the audio from a youtube playlist
 ```bash
-yt-dlp -f "bestaudio/best" \
-       -x \
-       --audio-format flac \
-       --embed-thumbnail \
-       --embed-metadata \
-       --write-info-json \
-       -o "%(playlist_title)s/%(playlist_index)s - %(title)s.%(ext)s" \
-       "PLAYLIST_URL"
+while true; do
+  yt-dlp --sleep-requests 0.75 --sleep-interval 5 --max-sleep-interval 10 \
+         --extractor-args "youtube:player_client=tv_samsung" \
+         --download-archive "toadd/archive.txt" \
+         --max-downloads 25 \
+         --ignore-errors \
+         -f "bestaudio/best" \
+         -x \
+         --audio-format flac \
+         --embed-thumbnail \
+         --embed-metadata \
+         --write-info-json \
+         -o "%(playlist_title)s/%(playlist_index)s - %(title)s.%(ext)s" \
+         "https://music.youtube.com/playlist?list=PLXD6rKrTcMsY"
+  status=$?
+  [ "$status" -ne 101 ] && break
+  sleep 60
+done
 ```
+> **Note on large playlists:** Restarting `yt-dlp` every 25 tracks gives each batch a fresh guest session (avoiding YouTube's ~12-minute `tv_samsung` dropoff), forcing `tv_samsung` avoids `visionos` 403 errors, and `--download-archive` skips already-downloaded tracks. Alternatively, pass `--cookies-from-browser chrome` (or `firefox`/`safari`) with `-t sleep` and drop `--extractor-args`/`--max-downloads`.
 
 ### How to test locally
 1. Activate python environemnt

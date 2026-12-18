@@ -34,7 +34,6 @@ import {
   scanMissingEnrichments,
   updateAdminSong,
   uploadAdminSong,
-  uploadAdminSongsBatch,
 } from '../api';
 import { USE_MOCK_DATA } from '../env';
 import {
@@ -43,16 +42,40 @@ import {
   type AdminBatchUploadResult,
   type AdminSongRecord,
   type EnrichmentTask,
+  type UploadProgress,
 } from '../types';
 
 type CatalogFilter = 'all' | 'missing' | 'ai';
 type UploadTab = 'single' | 'batch';
+type BatchRowStatus = 'queued' | 'uploading' | 'done' | 'failed';
 
 interface BatchPair {
   stem: string;
   audio: File;
   infoJson?: File;
   cover?: File;
+}
+
+interface SingleProgressState {
+  filename: string;
+  loaded: number;
+  total: number;
+  percent: number;
+  startedAt: number;
+}
+
+interface BatchProgressState {
+  currentIndex: number;
+  totalTracks: number;
+  currentFilename: string;
+  currentLoaded: number;
+  currentTotal: number;
+  currentPercent: number;
+  completedBytes: number;
+  totalBytes: number;
+  succeededCount: number;
+  failedCount: number;
+  startedAt: number;
 }
 
 // Constants
@@ -102,6 +125,112 @@ function formatBytes(bytes: number): string {
 
 /**
  * -------------------------------------------------------
+ * Format a duration in seconds as tqdm-style "mm:ss".
+ * -------------------------------------------------------
+ * @param seconds - Elapsed or estimated remaining seconds (number)
+ * @returns Zero-padded mm:ss string or "--:--" when unknown (string)
+ * -------------------------------------------------------
+ */
+function formatTqdmTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '--:--';
+  const totalSec = Math.floor(seconds);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
+ * -------------------------------------------------------
+ * Calculate total bytes for a paired upload (audio + optional metadata/cover).
+ * -------------------------------------------------------
+ * @param pair - Paired track upload entry (BatchPair)
+ * @returns Total byte size of all files in the pair (number)
+ * -------------------------------------------------------
+ */
+function pairTotalBytes(pair: BatchPair): number {
+  return pair.audio.size + (pair.infoJson?.size ?? 0) + (pair.cover?.size ?? 0);
+}
+
+/**
+ * -------------------------------------------------------
+ * Render a tqdm-style upload progress meter with percentage,
+ * byte throughput, elapsed time, and ETA.
+ * -------------------------------------------------------
+ * @param props - Progress display label, counts, bytes, timing, and optional sub-status
+ * @returns Rendered progress block (JSX.Element)
+ * -------------------------------------------------------
+ */
+function TqdmProgressBar({
+  label,
+  percent,
+  loadedBytes,
+  totalBytes,
+  startedAt,
+  extraMeta,
+  subLabel,
+  subPercent,
+}: {
+  label: string;
+  percent: number;
+  loadedBytes: number;
+  totalBytes: number;
+  startedAt: number;
+  extraMeta?: string;
+  subLabel?: string;
+  subPercent?: number;
+}) {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  const elapsedSec = Math.max(0.001, (Date.now() - startedAt) / 1000);
+  const bytesPerSec = loadedBytes > 0 ? loadedBytes / elapsedSec : 0;
+  const remainingBytes = Math.max(0, totalBytes - loadedBytes);
+  const etaSec = bytesPerSec > 0 ? remainingBytes / bytesPerSec : Number.NaN;
+  const rateText = bytesPerSec > 0 ? `${formatBytes(bytesPerSec)}/s` : '—';
+  const isServerProcessing = loadedBytes >= totalBytes && totalBytes > 0 && clamped >= 100;
+
+  return (
+    <div className="tqdm-box" aria-live="polite">
+      <div className="tqdm-header">
+        <span className="tqdm-label" title={label}>{label}</span>
+        <span className="tqdm-pct">{clamped}%</span>
+      </div>
+      <div
+        className="tqdm-track"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={clamped}
+      >
+        <div
+          className={`tqdm-fill ${isServerProcessing ? 'tqdm-fill--processing' : ''}`}
+          style={{ width: `${clamped}%` }}
+        />
+      </div>
+      <div className="tqdm-stats">
+        <span>
+          {formatBytes(loadedBytes)} / {formatBytes(totalBytes)}
+          {extraMeta ? ` · ${extraMeta}` : ''}
+        </span>
+        <span>
+          [{formatTqdmTime(elapsedSec)}&lt;{isServerProcessing ? '00:00' : formatTqdmTime(etaSec)}, {rateText}]
+        </span>
+      </div>
+      {subLabel && (
+        <div className="tqdm-sub">
+          <span className="tqdm-sub__text" title={subLabel}>{subLabel}</span>
+          {typeof subPercent === 'number' && (
+            <div className="tqdm-track tqdm-track--thin">
+              <div className="tqdm-fill" style={{ width: `${Math.max(0, Math.min(100, subPercent))}%` }} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * -------------------------------------------------------
  * Extract the filename stem, stripping compound .info.json suffixes.
  * -------------------------------------------------------
  * @param filename - Original uploaded filename (string)
@@ -122,12 +251,16 @@ function getFileStem(filename: string): string {
  * -------------------------------------------------------
  */
 function pairBatchFiles(files: File[]): BatchPair[] {
-  const byStem = new Map<string, { audio?: File; infoJson?: File; cover?: File }>();
+  const byKey = new Map<string, { audio?: File; infoJson?: File; cover?: File }>();
 
   for (const file of files) {
     const baseName = file.name;
+    const relPath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || baseName;
+    const lastSlash = relPath.lastIndexOf('/');
+    const dirPart = lastSlash >= 0 ? relPath.slice(0, lastSlash).toLowerCase() : '';
     const stem = getFileStem(baseName).toLowerCase();
-    const entry = byStem.get(stem) ?? {};
+    const key = dirPart ? `${dirPart}/${stem}` : stem;
+    const entry = byKey.get(key) ?? {};
 
     if (AUDIO_EXT_RE.test(baseName)) {
       entry.audio = file;
@@ -136,14 +269,14 @@ function pairBatchFiles(files: File[]): BatchPair[] {
     } else if (IMAGE_EXT_RE.test(baseName)) {
       entry.cover = file;
     }
-    byStem.set(stem, entry);
+    byKey.set(key, entry);
   }
 
   const pairs: BatchPair[] = [];
-  for (const [stem, entry] of byStem.entries()) {
+  for (const [key, entry] of byKey.entries()) {
     if (entry.audio) {
       pairs.push({
-        stem,
+        stem: key,
         audio: entry.audio,
         infoJson: entry.infoJson,
         cover: entry.cover,
@@ -191,10 +324,13 @@ export function AdminPage() {
   const [singleDescription, setSingleDescription] = useState('');
   const [singleError, setSingleError] = useState<string | null>(null);
   const [singleSubmitting, setSingleSubmitting] = useState(false);
+  const [singleProgress, setSingleProgress] = useState<SingleProgressState | null>(null);
 
   // Batch upload form
   const [batchFiles, setBatchFiles] = useState<File[]>([]);
   const [batchSubmitting, setBatchSubmitting] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<BatchProgressState | null>(null);
+  const [batchRowStatuses, setBatchRowStatuses] = useState<Record<string, BatchRowStatus>>({});
   const [batchReport, setBatchReport] = useState<AdminBatchUploadResult | null>(null);
 
   // Scan missing
@@ -297,11 +433,21 @@ export function AdminPage() {
     setSingleError(null);
     setBanner(null);
 
+    const startedAt = Date.now();
+    const estimatedTotal = audioFile.size + (coverFile?.size ?? 0) + (infoFile?.size ?? 0);
+    setSingleProgress({
+      filename: audioFile.name,
+      loaded: 0,
+      total: estimatedTotal,
+      percent: 0,
+      startedAt,
+    });
+
     try {
       const token = await resolveToken();
       const fd = new FormData();
-      fd.append('audio', audioFile);
-      if (coverFile) fd.append('cover', coverFile);
+      fd.append('audio_file', audioFile);
+      if (coverFile) fd.append('cover_file', coverFile);
       if (infoFile) fd.append('info_json', infoFile);
       if (singleTitle.trim()) fd.append('title', singleTitle.trim());
       if (singleArtists.trim()) fd.append('artists', singleArtists.trim());
@@ -311,7 +457,15 @@ export function AdminPage() {
       if (singleExplicit) fd.append('explicit', 'true');
       if (singleDescription.trim()) fd.append('description', singleDescription.trim());
 
-      const res = await uploadAdminSong(fd, token);
+      const res = await uploadAdminSong(fd, token, (p: UploadProgress) => {
+        setSingleProgress({
+          filename: audioFile.name,
+          loaded: p.loaded,
+          total: p.total,
+          percent: p.percent,
+          startedAt,
+        });
+      });
       const taskList = res.enqueued_tasks.length
         ? res.enqueued_tasks.map((t) => t.replace(/^get_/, '').replace('_', ' ')).join(', ')
         : 'none';
@@ -333,6 +487,7 @@ export function AdminPage() {
     } catch (err) {
       setSingleError(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
+      setSingleProgress(null);
       setSingleSubmitting(false);
     }
   };
@@ -343,26 +498,93 @@ export function AdminPage() {
     setBatchReport(null);
     setBanner(null);
 
+    const startedAt = Date.now();
+    const totalBytes = batchPairs.reduce((sum, pair) => sum + pairTotalBytes(pair), 0);
+    const initialStatuses: Record<string, BatchRowStatus> = {};
+    for (const pair of batchPairs) {
+      initialStatuses[pair.stem] = 'queued';
+    }
+    setBatchRowStatuses(initialStatuses);
+
+    const succeeded: AdminBatchUploadResult['succeeded'] = [];
+    const failed: AdminBatchUploadResult['failed'] = [];
+    let completedBytes = 0;
+
     try {
-      const token = await resolveToken();
-      const fd = new FormData();
-      for (const file of batchFiles) {
-        fd.append('files', file);
+      for (let i = 0; i < batchPairs.length; i += 1) {
+        const pair = batchPairs[i];
+        const pairBytes = pairTotalBytes(pair);
+        setBatchRowStatuses((prev) => ({ ...prev, [pair.stem]: 'uploading' }));
+        setBatchProgress({
+          currentIndex: i + 1,
+          totalTracks: batchPairs.length,
+          currentFilename: pair.audio.name,
+          currentLoaded: 0,
+          currentTotal: pairBytes,
+          currentPercent: 0,
+          completedBytes,
+          totalBytes,
+          succeededCount: succeeded.length,
+          failedCount: failed.length,
+          startedAt,
+        });
+
+        try {
+          const token = await resolveToken();
+          const fd = new FormData();
+          fd.append('audio_file', pair.audio);
+          if (pair.cover) fd.append('cover_file', pair.cover);
+          if (pair.infoJson) fd.append('info_json', pair.infoJson);
+
+          const res = await uploadAdminSong(fd, token, (p: UploadProgress) => {
+            setBatchProgress({
+              currentIndex: i + 1,
+              totalTracks: batchPairs.length,
+              currentFilename: pair.audio.name,
+              currentLoaded: p.loaded,
+              currentTotal: p.total,
+              currentPercent: p.percent,
+              completedBytes,
+              totalBytes,
+              succeededCount: succeeded.length,
+              failedCount: failed.length,
+              startedAt,
+            });
+          });
+          succeeded.push({
+            filename: pair.audio.name,
+            song: res.song,
+            enqueued_tasks: res.enqueued_tasks,
+          });
+          setBatchRowStatuses((prev) => ({ ...prev, [pair.stem]: 'done' }));
+        } catch (err) {
+          failed.push({
+            filename: pair.audio.name,
+            error: err instanceof Error ? err.message : 'Upload failed.',
+          });
+          setBatchRowStatuses((prev) => ({ ...prev, [pair.stem]: 'failed' }));
+        } finally {
+          completedBytes += pairBytes;
+        }
       }
-      const res = await uploadAdminSongsBatch(fd, token);
-      setBatchReport(res);
+
+      setBatchReport({ succeeded, failed });
       setBanner({
-        kind: res.failed.length > 0 && res.succeeded.length === 0 ? 'error' : 'success',
-        text: `Batch complete: ${res.succeeded.length} uploaded, ${res.failed.length} failed.`,
+        kind: failed.length > 0 && succeeded.length === 0 ? 'error' : 'success',
+        text: `Batch complete: ${succeeded.length} uploaded, ${failed.length} failed.`,
       });
-      setBatchFiles([]);
-      await loadCatalog();
+      if (succeeded.length > 0) {
+        setBatchFiles([]);
+        setBatchRowStatuses({});
+        await loadCatalog();
+      }
     } catch (err) {
       setBanner({
         kind: 'error',
         text: err instanceof Error ? err.message : 'Batch upload failed.',
       });
     } finally {
+      setBatchProgress(null);
       setBatchSubmitting(false);
     }
   };
@@ -647,6 +869,20 @@ export function AdminPage() {
                 <p className="admin-field-error" role="alert">{singleError}</p>
               )}
 
+              {singleProgress && (
+                <TqdmProgressBar
+                  label={
+                    singleProgress.percent >= 100
+                      ? `Processing ${singleProgress.filename} on server…`
+                      : `Uploading ${singleProgress.filename}`
+                  }
+                  percent={singleProgress.percent}
+                  loadedBytes={singleProgress.loaded}
+                  totalBytes={singleProgress.total}
+                  startedAt={singleProgress.startedAt}
+                />
+              )}
+
               <div className="admin-form__footer">
                 <button
                   type="submit"
@@ -671,10 +907,36 @@ export function AdminPage() {
                   onChange={(e) => {
                     const list = Array.from(e.target.files ?? []);
                     setBatchFiles(list);
+                    setBatchRowStatuses({});
                     setBatchReport(null);
                   }}
                 />
               </label>
+
+              {batchProgress && (() => {
+                const overallLoaded = Math.min(
+                  batchProgress.totalBytes,
+                  batchProgress.completedBytes + batchProgress.currentLoaded,
+                );
+                const overallPercent = batchProgress.totalBytes > 0
+                  ? Math.round((overallLoaded / batchProgress.totalBytes) * 100)
+                  : Math.round(((batchProgress.currentIndex - 1) / batchProgress.totalTracks) * 100);
+                const trackStatusText = batchProgress.currentPercent >= 100
+                  ? `${batchProgress.currentFilename} — Processing on server…`
+                  : `${batchProgress.currentFilename} — ${formatBytes(batchProgress.currentLoaded)} / ${formatBytes(batchProgress.currentTotal)} (${batchProgress.currentPercent}%)`;
+                return (
+                  <TqdmProgressBar
+                    label={`Batch ${batchProgress.currentIndex}/${batchProgress.totalTracks} tracks`}
+                    percent={overallPercent}
+                    loadedBytes={overallLoaded}
+                    totalBytes={batchProgress.totalBytes}
+                    startedAt={batchProgress.startedAt}
+                    extraMeta={`${batchProgress.succeededCount} ok · ${batchProgress.failedCount} failed`}
+                    subLabel={trackStatusText}
+                    subPercent={batchProgress.currentPercent}
+                  />
+                );
+              })()}
 
               {batchPairs.length > 0 && (
                 <div className="admin-batch__preview">
@@ -685,17 +947,35 @@ export function AdminPage() {
                         <th>Size</th>
                         <th>.info.json</th>
                         <th>Cover Art</th>
+                        <th>Status</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {batchPairs.map((pair) => (
-                        <tr key={pair.stem}>
-                          <td>{pair.audio.name}</td>
-                          <td className="admin-num">{formatBytes(pair.audio.size)}</td>
-                          <td>{pair.infoJson ? pair.infoJson.name : '—'}</td>
-                          <td>{pair.cover ? pair.cover.name : '—'}</td>
-                        </tr>
-                      ))}
+                      {batchPairs.map((pair) => {
+                        const rowStatus = batchRowStatuses[pair.stem];
+                        return (
+                          <tr key={pair.stem}>
+                            <td>{pair.audio.name}</td>
+                            <td className="admin-num">{formatBytes(pair.audio.size)}</td>
+                            <td>{pair.infoJson ? pair.infoJson.name : '—'}</td>
+                            <td>{pair.cover ? pair.cover.name : '—'}</td>
+                            <td>
+                              {rowStatus === 'done' && (
+                                <span className="health-pill health-pill--ready">Done</span>
+                              )}
+                              {rowStatus === 'uploading' && (
+                                <span className="health-pill health-pill--queued">Uploading</span>
+                              )}
+                              {rowStatus === 'failed' && (
+                                <span className="health-pill health-pill--failed">Failed</span>
+                              )}
+                              {(!rowStatus || rowStatus === 'queued') && (
+                                <span className="admin-batch__status-idle">Queued</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                   <div className="admin-form__footer">
@@ -706,9 +986,11 @@ export function AdminPage() {
                       disabled={batchSubmitting}
                     >
                       <Upload size={15} aria-hidden="true" />
-                      {batchSubmitting
-                        ? 'Uploading…'
-                        : `Upload ${batchPairs.length} ${batchPairs.length === 1 ? 'Track' : 'Tracks'}`}
+                      {batchSubmitting && batchProgress
+                        ? `Uploading ${batchProgress.currentIndex}/${batchProgress.totalTracks}…`
+                        : batchSubmitting
+                          ? 'Uploading…'
+                          : `Upload ${batchPairs.length} ${batchPairs.length === 1 ? 'Track' : 'Tracks'}`}
                     </button>
                   </div>
                 </div>
