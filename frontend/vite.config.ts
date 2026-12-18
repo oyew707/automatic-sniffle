@@ -11,8 +11,8 @@ export default defineConfig({
       protocolImports: true 
     })
   ],
-    server: {
-    allowedHosts: ['tunes.madebystein.dev']
+  server: {
+    allowedHosts: ['tunes.madebystein.dev', 'music.madebystein.dev']
   },
   envDir: '../'
 })

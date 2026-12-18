@@ -11,4 +11,5 @@ mutagen>=1.47.0
 python-multipart>=0.0.12
 clerk-backend-api>=1.0.0
 cachetools>=5.5.0
-homelab-queue @ git+https://github.com/oyew707/homelab.git#subdirectory=packages/homelab-queue
+# homelab-queue is installed from the local homelab checkout (see docker/compose.yaml):
+# pip install ~/coding/homelab/packages/homelab-queue

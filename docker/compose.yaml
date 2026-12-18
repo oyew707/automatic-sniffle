@@ -3,6 +3,8 @@ services:
     build:
       context: ..
       dockerfile: docker/dockerfile
+      additional_contexts:
+        homelab: ${HOMELAB_DIR:-${HOME}/coding/homelab}
     container_name: sniffle_server
     restart: always
     ports:
