@@ -303,47 +303,46 @@ def _parse_mutagen_metadata(audio_bytes: bytes) -> dict[str, Any]:
 
     try:
         audio = mutagen.File(io.BytesIO(audio_bytes))
+        if audio is None:
+            return result
+
+        info = getattr(audio, "info", None)
+        if info is not None:
+            length = getattr(info, "length", None)
+            if length:
+                result["duration"] = max(0, int(round(float(length))))
+            sample_rate = getattr(info, "sample_rate", None)
+            if sample_rate:
+                result["sampling_rate"] = max(0, int(sample_rate))
+
+        tags = getattr(audio, "tags", None)
+        titles = _extract_tag_strings(tags, ("title", "TIT2", "\xa9nam"))
+        if titles:
+            result["title"] = titles[0]
+
+        artists = _extract_tag_strings(
+            tags, ("artist", "TPE1", "\xa9ART", "albumartist", "TPE2", "aART")
+        )
+        if artists:
+            result["artists"] = artists
+
+        albums = _extract_tag_strings(tags, ("album", "TALB", "\xa9alb"))
+        if albums:
+            result["album"] = albums[0]
+
+        dates = _extract_tag_strings(tags, ("date", "TDRC", "TYER", "\xa9day"))
+        if dates:
+            result["release_date"] = normalize_release_date(dates[0])
+
+        descs = _extract_tag_strings(tags, ("description", "desc", "comment", "COMM", "\xa9cmt"))
+        if descs:
+            result["description"] = descs[0]
+
+        cover_bytes, cover_ext = _extract_embedded_cover(audio)
+        result["cover_bytes"] = cover_bytes
+        result["cover_ext"] = cover_ext
     except Exception:
         return result
-
-    if audio is None:
-        return result
-
-    info = getattr(audio, "info", None)
-    if info is not None:
-        length = getattr(info, "length", None)
-        if length:
-            result["duration"] = max(0, int(round(float(length))))
-        sample_rate = getattr(info, "sample_rate", None)
-        if sample_rate:
-            result["sampling_rate"] = max(0, int(sample_rate))
-
-    tags = getattr(audio, "tags", None)
-    titles = _extract_tag_strings(tags, ("title", "TIT2", "\xa9nam"))
-    if titles:
-        result["title"] = titles[0]
-
-    artists = _extract_tag_strings(
-        tags, ("artist", "TPE1", "\xa9ART", "albumartist", "TPE2", "aART")
-    )
-    if artists:
-        result["artists"] = artists
-
-    albums = _extract_tag_strings(tags, ("album", "TALB", "\xa9alb"))
-    if albums:
-        result["album"] = albums[0]
-
-    dates = _extract_tag_strings(tags, ("date", "TDRC", "TYER", "\xa9day"))
-    if dates:
-        result["release_date"] = normalize_release_date(dates[0])
-
-    descs = _extract_tag_strings(tags, ("description", "desc", "comment", "COMM", "\xa9cmt"))
-    if descs:
-        result["description"] = descs[0]
-
-    cover_bytes, cover_ext = _extract_embedded_cover(audio)
-    result["cover_bytes"] = cover_bytes
-    result["cover_ext"] = cover_ext
     return result
 
 

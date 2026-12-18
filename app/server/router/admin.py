@@ -663,17 +663,24 @@ async def upload_single_song(
             description_override=description,
         )
     except ValueError as exc:
+        logger.warning(
+            f"Admin upload rejected (400) for {audio_file.filename}: {exc!r}",
+            exc_info=True,
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
+            detail=str(exc) or repr(exc),
         ) from exc
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(f"Error uploading single song {audio_file.filename}: {exc}")
+        logger.error(
+            f"Error uploading single song {audio_file.filename}: {exc!r}",
+            exc_info=True,
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to upload song",
+            detail=f"Failed to upload song: {exc}",
         ) from exc
 
 

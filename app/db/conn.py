@@ -111,8 +111,18 @@ def get_s3_client() -> boto3.client:
     assert secret_key is not None, "Please set secret key to AWS_SECRET_ACCESS_KEY env variable"
     assert region is not None, "Please set region to AWS_DEFAULT_REGION env variable"
 
-    host = os.getenv("OBJSTORE_HOST") or OBJSTORE_HOST
-    port = os.getenv("OBJSTORE_PORT") or OBJSTORE_PORT
+    host = (os.getenv("OBJSTORE_HOST") or OBJSTORE_HOST).strip()
+    host = host.removeprefix("http://").removeprefix("https://").rstrip("/")
+    port = (os.getenv("OBJSTORE_PORT") or OBJSTORE_PORT).strip()
+
+    try:
+        s3_config = Config(
+            s3={"addressing_style": "path"},
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        )
+    except TypeError:
+        s3_config = Config(s3={"addressing_style": "path"})
 
     s3_client = boto3.client(
         "s3",
@@ -120,6 +130,6 @@ def get_s3_client() -> boto3.client:
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
         region_name=region,
-        config=Config(s3={"addressing_style": "path"}),
+        config=s3_config,
     )
     return s3_client
