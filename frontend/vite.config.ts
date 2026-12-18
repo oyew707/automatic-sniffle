@@ -12,7 +12,13 @@ export default defineConfig({
     })
   ],
   server: {
-    allowedHosts: ['tunes.madebystein.dev', 'music.madebystein.dev']
+    allowedHosts: ['tunes.madebystein.dev', 'music.madebystein.dev'],
+    proxy: {
+      '/api': {
+        target: process.env.VITE_PROXY_TARGET || 'http://localhost:5001',
+        changeOrigin: true,
+      },
+    },
   },
   envDir: '../'
 })
