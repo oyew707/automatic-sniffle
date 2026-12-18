@@ -13,7 +13,7 @@ import type {
     Artist, Song, Playlist, SongMetadata, SongIndexEntry,
     ArtistIndexEntry, PlaylistIndexEntry, RecommendationResponse,
     CreatePlaylistPayload, UpdatePlaylistPayload, AddSongsToPlaylistPayload,
-    MoveSongInPlaylistPayload, LyricLine,
+    MoveSongInPlaylistPayload, LyricLine, TrendingResponse,
     GenerateSongPayload, GenerateSongResponse, GeneratedFeedResponse,
     AdminMeResponse, AdminSongRecord, AdminUploadResult, AdminBatchUploadResult,
     AdminUpdateSongPayload, AdminDeleteResult, AdminRequeueResult, AdminScanMissingResult,
@@ -32,6 +32,7 @@ import {
     mockGetPlaylist,
     mockGetPlaylistIndex,
     mockGetPlaylistSongs,
+    mockGetSong,
     mockGetSongIndex,
     mockGetSongMetadata,
     mockRequeueAdminSong,
@@ -113,6 +114,12 @@ async function mutateJSON<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', 
         }
         throw new Error(`Request to ${path} failed: ${response.status} ${response.statusText}`);
     }
+
+    // If the status is 204, there is no content to parse
+    if (response.status === 204) {
+        return {} as T;
+    }
+    
     const data = response.json();
     return data as Promise<T>;
 
@@ -163,6 +170,19 @@ export function getSongIndex(): Promise<SongIndexEntry[]> {
 
 /**
  * -------------------------------------------------------
+ * Get information for a specific song
+ * -------------------------------------------------------
+ * @param songId - The ID of the song
+ * @returns A promise resolving to the song 
+ * -------------------------------------------------------
+ */
+export function getSong(songId: string): Promise<Song> {
+    if (USE_MOCK_DATA) return Promise.resolve(mockGetSong(songId));
+    return getJSON<Song>(`/api/song/${songId}/metadata`);
+}
+
+/**
+ * -------------------------------------------------------
  * Get metadata for a specific song
  * -------------------------------------------------------
  * @param songId - The ID of the song
@@ -171,7 +191,7 @@ export function getSongIndex(): Promise<SongIndexEntry[]> {
  */
 export function getSongMetadata(songId: string): Promise<SongMetadata> {
     if (USE_MOCK_DATA) return Promise.resolve(mockGetSongMetadata(songId));
-    return getJSON<SongMetadata>(`/api/song/${songId}/metadata`);
+    return getSong(songId).then(song => song.meta);
 }
 
 /**
@@ -202,7 +222,7 @@ export function streamUrl(songId: string, authToken?: string | null): string {
  * @returns A promise resolving to the list of recommended songs
  * -------------------------------------------------------
  */
-export function getRecommendations(songIds: string[], numRecommendations: number = 15, authtoken?: string): Promise<RecommendationResponse> {
+export function getRecommendations(songIds: string[], numRecommendations: number = 15, authtoken: string | null): Promise<RecommendationResponse> {
     const payload = { song_ids: songIds, num_recommendations: numRecommendations };
     return mutateJSON<RecommendationResponse>('/api/recommendations', 'POST', authtoken ?? '', payload);
 }
@@ -382,8 +402,83 @@ export function getArtistSongs(artistId: string): Promise<Song[]> {
  */
 export async function getLyrics(songId: string): Promise<LyricLine[]> {
     const meta = await getSongMetadata(songId);
-    return meta?.lyrics?.chunks || [];
+    const rawLines = Array.isArray(meta?.lyrics?.chunks)
+        ? meta.lyrics.chunks
+        : Array.isArray(meta?.lyrics?.timestamped)
+            ? meta.lyrics.timestamped
+            : [];
+    return rawLines.map(l => ({
+        start: l.start ?? l.time ?? 0,
+        text: l.text,
+        end: l.end,
+    }));
+}
 
+/**
+ * -------------------------------------------------------
+ * Gets User Recently Played Songs
+ * -------------------------------------------------------
+ * @param authtoken - The authentication token for the user requesting their recently played songs
+ * @returns A promise resolving to the list of recently played song IDs
+ * -------------------------------------------------------
+ */
+export async function getRecentlyPlayedSongs(authtoken: string): Promise<string[]> {
+    return mutateJSON<string[]>('/api/user/history', 'POST', authtoken);
+}
+
+/**
+ * -------------------------------------------------------
+ * Gets User Liked Songs or Playlists
+ * -------------------------------------------------------
+ * @param authtoken - The authentication token for the user requesting their liked items
+ * @param targetType - The type of liked items to retrieve ('song' or 'playlist')
+ * @returns A promise resolving to the list of liked song or playlist IDs
+ * -------------------------------------------------------
+ */
+export async function getLikedItems(authtoken: string, targetType: 'song' | 'playlist'): Promise<string[]> {
+    return getJSON<string[]>(`/api/user/likes/${targetType}`, authtoken);
+}
+
+/**
+ * -------------------------------------------------------
+ * Likes a song or playlist for the user
+ * -------------------------------------------------------
+ * @param authtoken - The authentication token for the user
+ * @param itemId - The ID of the song or playlist to like
+ * @param targetType - The type of the item to like ('song' or 'playlist')
+ * @returns A promise resolving when the like is saved
+ * -------------------------------------------------------
+ */
+export async function likeItem(authtoken: string, itemId: string, targetType: 'song' | 'playlist'): Promise<void> {
+    return mutateJSON<void>(`/api/user/likes/${targetType}/${itemId}`, 'POST', authtoken);
+}
+
+/**
+ * -------------------------------------------------------
+ * Unlikes a song or playlist for the user
+ * -------------------------------------------------------
+ * @param authtoken - The authentication token for the user
+ * @param itemId - The ID of the song or playlist to unlike
+ * @param targetType - The type of the item to unlike ('song' or 'playlist')
+ * @returns A promise resolving when the like is removed
+ * -------------------------------------------------------
+ */
+export async function unlikeItem(authtoken: string, itemId: string, targetType: 'song' | 'playlist'): Promise<void> {
+    return mutateJSON<void>(`/api/user/likes/${targetType}/${itemId}`, 'DELETE', authtoken);
+}
+
+/**
+ * -------------------------------------------------------
+ * Gets Trending Song, Playlist or Artist IDs
+ * -------------------------------------------------------
+ * @param targetType - The type of trending items to retrieve ('song', 'playlist', or 'artist')
+ * @param limit - The number of trending items to retrieve (default: 10)
+ * @returns A promise resolving to the list of trending items
+ * -------------------------------------------------------
+ */
+export async function getTrendingItems(targetType: 'song' | 'playlist' | 'artist', limit: number = 10): Promise<TrendingResponse[]> {
+    if (USE_MOCK_DATA) return Promise.resolve([]);
+    return getJSON<TrendingResponse[]>(`/api/trending/${targetType}?limit=${limit}`);
 }
 
 // ── Phase 1 AI Generation APIs ──────────────────────────────────
@@ -536,4 +631,3 @@ export function scanMissingEnrichments(authtoken: string): Promise<AdminScanMiss
     if (USE_MOCK_DATA) return Promise.resolve(mockScanMissingEnrichments());
     return mutateJSON<AdminScanMissingResult>('/api/admin/songs/scan-missing', 'POST', authtoken);
 }
-

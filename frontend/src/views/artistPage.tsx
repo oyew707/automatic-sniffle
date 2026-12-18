@@ -12,13 +12,15 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Shuffle, Radio } from 'lucide-react';
 import { usePlayerStore } from '../store/playerStore';
-import { getArtist, getArtistSongs } from '../api';
+import { getArtist, getArtistSongs, getPlaylistIndex, getPlaylist } from '../api';
 import { SongRow } from '../components/songRow';
-import type { Artist, Song } from '../types';
+import type { Artist, Playlist, Song } from '../types';
+import type { HeaderItem } from '../components/header';
 
 // Constants
 interface ArtistPageProps {
   artistId: string;
+  onSelectItem: (item: HeaderItem) => void;
 }
 
 const fadeUp = {
@@ -32,20 +34,28 @@ const item = { hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0 } };
  * Artist Page Component — Displays artist information, songs, and albums
  * -------------------------------------------------------
  * @param artistId The ID of the artist to display
+ * @param onSelectItem Optional callback for handling Album selection
  * @returns The artist page component
  * -------------------------------------------------------
  */
-export function ArtistPage({ artistId }: ArtistPageProps) {
+export function ArtistPage({ artistId, onSelectItem }: ArtistPageProps) {
   const { playSong } = usePlayerStore();
 
   const [artist, setArtist]   = useState<Artist | null>(null);
   const [songs, setSongs]     = useState<Song[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
+  const [albums, setAlbums] = useState<Playlist[]>([]);
 
   useEffect(() => {
-    Promise.all([getArtist(artistId), getArtistSongs(artistId)])
-      .then(([a, s]) => { setArtist(a); setSongs(s); })
+    Promise.all([getArtist(artistId), getArtistSongs(artistId), getPlaylistIndex()])
+      .then(async ([a, s, p]) => { 
+        setArtist(a); 
+        setSongs(s); 
+        const artistPlaylistsIndex = p.filter(pl => pl.user_ids.includes(artistId));
+        const artistPlaylists = await Promise.all(artistPlaylistsIndex.map(pl => getPlaylist(pl.playlist_id)));
+        setAlbums(artistPlaylists);
+      })
       .catch(() => setError('Failed to load artist.'))
       .finally(() => setLoading(false));
   }, [artistId]);
@@ -63,19 +73,6 @@ export function ArtistPage({ artistId }: ArtistPageProps) {
     const [first, ...rest] = songs;
     playSong(first, { kind: 'artist', artistId, songs }, rest);
   }
-
-  // Derive unique albums from song metadata
-  const albums = (() => {
-    const seen = new Set<string>();
-    const result: { id: string; name: string; cover: string | null }[] = [];
-    songs.forEach((s) => {
-      if (s.meta?.album && !seen.has(s.meta.album)) {
-        seen.add(s.meta.album);
-        result.push({ id: s.meta.album, name: s.meta.album, cover: s.meta.cover_art ?? null });
-      }
-    });
-    return result;
-  })();
 
   const source = { kind: 'artist' as const, artistId, songs };
 
@@ -144,13 +141,14 @@ export function ArtistPage({ artistId }: ArtistPageProps) {
           <div className="cards-scroll">
             {albums.map((album) => (
               <motion.div
-                key={album.id}
+                key={album.playlist_id}
                 className="album-card"
                 whileHover={{ scale: 1.04 }}
                 whileTap={{ scale: 0.97 }}
+                onClick={() => onSelectItem({ id: album.playlist_id, name: album.name, type: 'playlists' })}
               >
-                {album.cover
-                  ? <img src={album.cover} alt={album.name} className="album-card__art" />
+                {album.cover_art
+                  ? <img src={album.cover_art} alt={album.name} className="album-card__art" />
                   : <div className="album-card__art album-card__art--placeholder">♪</div>
                 }
                 <p className="album-card__title">{album.name}</p>

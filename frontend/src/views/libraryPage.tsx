@@ -9,35 +9,41 @@
  */
 
 // Imports
-import { useAuth, SignedIn, SignedOut } from "@clerk/clerk-react"; 
+import { useAuth, SignedIn, SignedOut } from "@clerk/clerk-react";
 import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2, Sparkles, Clock, AlertCircle, RefreshCw } from 'lucide-react';
 import { usePlayerStore, type LibraryTab } from '../store/playerStore';
 import {
   getPlaylistIndex, createPlaylist, deletePlaylist,
-  getPlaylistSongs, getGeneratedFeed,
+  getSong, getPlaylist, getGeneratedFeed,
 } from '../api';
 import { USE_MOCK_DATA } from '../env';
 import { SongRow } from '../components/songRow';
 import type { GeneratedJob, PlaylistIndexEntry, Song } from '../types';
+import type { HeaderItem } from '../components/header';
 
 // Constants
 const TABS: { key: LibraryTab; label: string }[] = [
-  { key: 'playlists',       label: 'Playlists' },
-  { key: 'liked',           label: 'Liked Songs' },
+  { key: 'playlists', label: 'Playlists' },
+  { key: 'liked', label: 'Liked Songs' },
   { key: 'liked-playlists', label: 'Liked Playlists' },
   { key: 'generated',       label: 'Generated' },
 ];
 
+interface InputProps {
+  onSelectItem?: (item: HeaderItem) => void;
+}
+
 /**
  * -------------------------------------------------------
- * Library Page — Playlists / Liked Songs / Liked Playlists
+ * Library Page — Playlists / Liked Songs / Liked Playlists / Generated
  * -------------------------------------------------------
+ * @param props - Optional item selection callback (InputProps)
  * @returns The rendered LibraryPage component
  * -------------------------------------------------------
  */
-export function LibraryPage() {
+export function LibraryPage({ onSelectItem }: InputProps = {}) {
   const { libraryTab, setLibraryTab } = usePlayerStore();
 
   return (
@@ -66,9 +72,9 @@ export function LibraryPage() {
 
       {USE_MOCK_DATA ? (
         <div key={libraryTab}>
-          {libraryTab === 'playlists'       && <PlaylistsPanel />}
-          {libraryTab === 'liked'           && <LikedSongsPanel />}
-          {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel />}
+          {libraryTab === 'playlists'       && <PlaylistsPanel onSelectItem={onSelectItem} />}
+          {libraryTab === 'liked'           && <LikedSongsPanel onSelectItem={onSelectItem} />}
+          {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel onSelectItem={onSelectItem} />}
           {libraryTab === 'generated'       && <GeneratedSongsPanel />}
         </div>
       ) : (
@@ -82,9 +88,9 @@ export function LibraryPage() {
                 exit={{ opacity: 0, x: -20 }}
                 transition={{ duration: 0.2 }}
               >
-                {libraryTab === 'playlists'       && <PlaylistsPanel />}
-                {libraryTab === 'liked'           && <LikedSongsPanel />}
-                {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel />}
+                {libraryTab === 'playlists'       && <PlaylistsPanel onSelectItem={onSelectItem} />}
+                {libraryTab === 'liked'           && <LikedSongsPanel onSelectItem={onSelectItem} />}
+                {libraryTab === 'liked-playlists' && <LikedPlaylistsPanel onSelectItem={onSelectItem} />}
                 {libraryTab === 'generated'       && <GeneratedSongsPanel />}
               </motion.div>
             </AnimatePresence>
@@ -104,15 +110,14 @@ export function LibraryPage() {
  * -------------------------------------------------------
  * Playlists Panel
  * -------------------------------------------------------
- * @param 
- * @returns 
+ * @param onSelectItem - Function to handle item selection
+ * @returns JSX.Element representing the playlists panel
  * -------------------------------------------------------
  */
-function PlaylistsPanel() {
+function PlaylistsPanel({ onSelectItem }: InputProps) {
   const [playlists, setPlaylists] = useState<PlaylistIndexEntry[]>([]);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
-  const { playSong } = usePlayerStore();
   const { getToken } = useAuth();
 
   const reload = () => getToken().then((t) => getPlaylistIndex(t ?? '')).then(setPlaylists).catch(console.error);
@@ -125,7 +130,7 @@ function PlaylistsPanel() {
       alert("Please sign in to perform this action.");
       return;
     }
-    await createPlaylist({ name: newName.trim(), description: '', public: false }, token);
+    await createPlaylist({ playlist_name: newName.trim(), description: '', public: false }, token);
     setNewName(''); setCreating(false);
     reload();
   };
@@ -139,12 +144,6 @@ function PlaylistsPanel() {
     }
     await deletePlaylist(id, token);
     reload();
-  };
-
-  const handlePlay = async (id: string) => {
-    const token = await getToken();
-    const songs = await getPlaylistSongs(id, token ?? '');
-    if (songs[0]) playSong(songs[0], { kind: 'playlist', playlistId: id, songs }, songs.slice(1));
   };
 
   return (
@@ -175,7 +174,7 @@ function PlaylistsPanel() {
             key={p.playlist_id}
             className="lib-list__item"
             whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
-            onClick={() => handlePlay(p.playlist_id)}
+            onClick={() => onSelectItem?.({ id: p.playlist_id, name: p.name, type: 'playlists' })}
           >
             <div className="result-thumb">▶</div>
             <span className="lib-list__name">{p.name}</span>
@@ -195,28 +194,60 @@ function PlaylistsPanel() {
 
 /**
  * -------------------------------------------------------
- * 
+ * Liked Songs Panel
  * -------------------------------------------------------
- * @param 
- * @returns 
+ * @param onSelectItem - Function to handle item selection
+ * @returns JSX.Element representing the liked songs panel
  * -------------------------------------------------------
  */
-function LikedSongsPanel() {
+function LikedSongsPanel({ onSelectItem }: InputProps) {
   const { likedSongIds, toggleLike } = usePlayerStore();
-  // In a real app you'd maintain a likedSongs: Song[] array in the store.
-  // For now, show IDs with a play action; enhance once getSongById is available.
+  const { getToken } = useAuth();
   const ids = [...likedSongIds];
+  const [songs, setSongs] = useState<{ id: string; name: string, cover_art: string }[]>([]);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    getToken().then((token) => {
+      if (token) {
+        setAuthToken(token);
+      }
+    });
+  }, [getToken]);
+
+  useEffect(() => {
+    if (!ids.length) return;
+    const fetchSongs = async () => {
+      try {
+        // TODO: Consider batching requests or using a single endpoint to fetch multiple songs to reduce the number of API calls.
+        const songPromises = ids.map((id) => getSong(id));
+        const songData = await Promise.all(songPromises);
+        setSongs(songData.map((s) => ({ id: s.song_id, name: s.title, cover_art: s.meta.cover_art ?? '' })));
+      } catch (error) {
+        console.error("Error fetching liked songs:", error);
+      }
+    };
+    fetchSongs();
+  }, []);
 
   if (!ids.length) return <p className="section-placeholder">No liked songs yet. Hit ♥ on any track!</p>;
 
   return (
     <div className="lib-panel">
       <ul className="lib-list">
-        {ids.map((id) => (
-          <motion.li key={id} className="lib-list__item" whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}>
-            <div className="result-thumb">♥</div>
-            <span className="lib-list__name">{id}</span>
-            <button className="lib-list__delete" onClick={() => toggleLike(id)}>
+        {songs.map((song: { id: string; name: string, cover_art: string }) => (
+          <motion.li
+            key={song.id}
+            className="lib-list__item"
+            whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
+            onClick={() => onSelectItem?.({ id: song.id, name: song.name, type: 'songs' })}
+          >
+            {song.cover_art
+              ? <img src={song.cover_art} alt={song.name} className="result-thumb" />
+              : <img src={song.cover_art} alt={song.name} className="result-thumb" />
+            }
+            <span className="lib-list__name">{song.name}</span>
+            <button className="lib-list__delete" onClick={() => toggleLike(authToken, song.id, 'song')}>
               <Trash2 size={16} />
             </button>
           </motion.li>
@@ -228,14 +259,67 @@ function LikedSongsPanel() {
 
 /**
  * -------------------------------------------------------
- * 
+ * Liked Playlists Panel
  * -------------------------------------------------------
- * @param 
- * @returns 
+ * @param onSelectItem - Function to handle item selection
+ * @returns JSX.Element representing the liked playlists panel
  * -------------------------------------------------------
  */
-function LikedPlaylistsPanel() {
-  return <p className="section-placeholder">Liked playlists coming soon.</p>;
+function LikedPlaylistsPanel({ onSelectItem }: InputProps) {
+  const { likedPlaylistIds, toggleLike } = usePlayerStore();
+  const { getToken } = useAuth();
+  const ids = [...likedPlaylistIds];
+  const [playlists, setPlaylists] = useState<{ id: string; name: string, cover_art: string }[]>([]);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    getToken().then((token) => {
+      if (token) {
+        setAuthToken(token);
+      }
+    });
+  }, [getToken]);
+
+  useEffect(() => {
+    const fetchPlaylists = async () => {
+      if (!authToken) return;
+      try {
+        // TODO: Consider batching requests or using a single endpoint to fetch multiple playlists to reduce the number of API calls.
+        const playlistPromises = ids.map((id) => getPlaylist(id, authToken));
+        const playlistData = await Promise.all(playlistPromises);
+        setPlaylists(playlistData.map((p) => ({ id: p?.playlist_id ?? '', name: p?.name ?? '', cover_art: p?.cover_art ?? '' })));
+      } catch (error) {
+        console.error("Error fetching liked playlists:", error);
+      }
+    };
+    fetchPlaylists();
+  }, []);
+
+  if (!ids.length) return <p className="section-placeholder">No liked playlists yet. Hit ♥ on any playlist!</p>;
+
+  return (
+    <div className="lib-panel">
+      <ul className="lib-list">
+        {playlists.map((playlist) => (
+          <motion.li
+            key={playlist.id}
+            className="lib-list__item"
+            whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
+            onClick={() => onSelectItem?.({ id: playlist.id, name: playlist.name, type: 'playlists' })}
+          >
+            {playlist.cover_art
+              ? <img src={playlist.cover_art} alt={playlist.name} className="result-thumb" />
+              : <img src={playlist.cover_art} alt={playlist.name} className="result-thumb" />
+            }
+            <span className="lib-list__name">{playlist.name}</span>
+            <button className="lib-list__delete" onClick={() => toggleLike(authToken, playlist.id, 'playlist')}>
+              <Trash2 size={16} />
+            </button>
+          </motion.li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 const JOB_STATUS_LABELS: Record<GeneratedJob['status'], string> = {
@@ -255,7 +339,7 @@ const JOB_STATUS_LABELS: Record<GeneratedJob['status'], string> = {
  */
 function GeneratedSongsPanel() {
   const { getToken } = useAuth();
-  const { setActiveView } = usePlayerStore();
+  const { setActivePage } = usePlayerStore();
   const [songs, setSongs] = useState<Song[]>([]);
   const [jobs, setJobs] = useState<GeneratedJob[]>([]);
   const [quota, setQuota] = useState<{ limit: number; remaining: number } | null>(null);
@@ -333,7 +417,7 @@ function GeneratedSongsPanel() {
         <button
           type="button"
           className="lib-btn lib-btn--primary"
-          onClick={() => setActiveView('explore')}
+          onClick={() => setActivePage({ kind: 'view', view: 'explore' })}
         >
           Generate a Lo-Fi Track
         </button>

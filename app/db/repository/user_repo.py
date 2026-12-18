@@ -9,9 +9,11 @@ __updated__ = "2026-12-15"
 """
 
 # Imports
+import os
 from typing import Optional
 from uuid import UUID
 import json
+from functools import lru_cache
 import random
 from collections import OrderedDict
 from app.db.schema import LikeType, User, UserLike, UserListens
@@ -24,7 +26,8 @@ from app.db.repository.base_db import (
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "debug")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 MAX_RECENT_LISTENS = 20  # Maximum number of recent listens to store for a user
 RANDOM_IMAGE_URLS = [
     "https://randomimageurl.com/assets/images/local/20260103_0531_Humorous%20Scene_simple_compose_01ke20wfqtfzt9ykbxzsxxsqzf%20%281%29_compressed_q80.jpeg",
@@ -35,14 +38,14 @@ RANDOM_IMAGE_URLS = [
 
 
 def toggle_user_like(
-    user_id: UUID, target_id: UUID, target_type: LikeType, should_add: bool
+    user_id: str, target_id: UUID, target_type: LikeType, should_add: bool
 ) -> None:
     """
     -------------------------------------------------------
     Toggle the like status of a song or playlist for a user.
     -------------------------------------------------------
     Parameters:
-        user_id - The ID of the user (UUID)
+        user_id - The ID of the user (str)
         target_id - The ID of the song or playlist to like/unlike (UUID)
         target_type - The type of the item to like/unlike (LikeType)
         should_add - True to like, False to unlike (bool)
@@ -61,22 +64,32 @@ def toggle_user_like(
             AND target_id = %(target_id)s 
             AND target_type = %(target_type)s
         """
+    logger.debug(
+        f"{'Adding' if should_add else 'Removing'} like for user {user_id} on {target_type} {target_id}"
+    )
     params = {
         "user_id": user_id,
         "target_id": target_id,
         "target_type": target_type,
     }
     result = run(query=query, params=params)
+
+    # Invalidate cached like-lists for this user since the underlying data changed
+    if target_type == LikeType.SONG:
+        get_user_liked_songs.cache_clear()
+    elif target_type == LikeType.PLAYLIST:
+        get_user_liked_playlists.cache_clear()
     return result
 
 
-def get_user_liked_songs(user_id: UUID) -> Optional[list[UUID]]:
+@lru_cache(maxsize=512)
+def get_user_liked_songs(user_id: str) -> Optional[list[UUID]]:
     """
     -------------------------------------------------------
     Get the list of liked songs for a user.
     -------------------------------------------------------
     Parameters:
-         user_id - The ID of the user (UUID)
+         user_id - The ID of the user (str)
     Returns:
         A list of liked song IDs (list[UUID]) or None if the user has no liked songs.
     -------------------------------------------------------
@@ -92,13 +105,14 @@ def get_user_liked_songs(user_id: UUID) -> Optional[list[UUID]]:
     return [row["target_id"] for row in result] if result else []
 
 
-def get_user_liked_playlists(user_id: UUID) -> Optional[list[UUID]]:
+@lru_cache(maxsize=512)
+def get_user_liked_playlists(user_id: str) -> Optional[list[UUID]]:
     """
     -------------------------------------------------------
     Get the list of liked playlists for a user.
     -------------------------------------------------------
     Parameters:
-         user_id - The ID of the user (UUID)
+         user_id - The ID of the user (str)
     Returns:
         A list of liked playlist IDs (list[UUID]) or None if the user has no liked playlists.
     -------------------------------------------------------
@@ -114,13 +128,13 @@ def get_user_liked_playlists(user_id: UUID) -> Optional[list[UUID]]:
     return [row["target_id"] for row in result] if result else []
 
 
-def get_user(user_id: UUID) -> User:
+def get_user(user_id: str) -> User:
     """
     -------------------------------------------------------
     Get user information.
     -------------------------------------------------------
     Parameters:
-         user_id - The ID of the user (UUID)
+         user_id - The ID of the user (str)
     Returns:
         A User object containing the listened items (User)
     -------------------------------------------------------
@@ -128,7 +142,7 @@ def get_user(user_id: UUID) -> User:
     query = f"""
     SELECT *
     FROM {User.__tablename__}
-    WHERE person_id = %(user_id)s
+    WHERE user_id = %(user_id)s
     """
     params = {"user_id": user_id}
     result = fetch_one(query=query, params=params)
@@ -136,7 +150,7 @@ def get_user(user_id: UUID) -> User:
 
 
 def track_user_listen(
-    user_id: UUID,
+    user_id: str,
     user_name: str,
     user_full_name: str,
     target_id: UUID,
@@ -147,7 +161,7 @@ def track_user_listen(
     Track a user's listen to a song or playlist.
     -------------------------------------------------------
     Parameters:
-        user_id - The ID of the user (UUID)
+        user_id - The ID of the user (str)
         user_name - The username of the user (str)
         user_full_name - The full name of the user (str)
         target_id - The ID of the song or playlist listened to (UUID)
@@ -175,7 +189,7 @@ def track_user_listen(
         if user is None:
             logger.info(f"New user {user_id} detected, creating user record.")
             user = User(
-                person_id=user_id,
+                user_id=user_id,
                 name=user_full_name,
                 username=user_name,
                 cover_art=random.choice(RANDOM_IMAGE_URLS),
@@ -201,8 +215,8 @@ def track_user_listen(
         # Update the user's recent listens in the database
         query = f"""
         INSERT INTO {User.__tablename__}
-        (person_id, name, username, cover_art, recently_played, created_at, updated_at)
-        VALUES (%(user_id)s, %(name)s, %(username)s, %(cover_art)s, %(recently_played)s::jsonb, NOW(), NOW())
+        (person_id, user_id, name, username, cover_art, recently_played, created_at, updated_at)
+        VALUES ( %(person_id)s, %(user_id)s, %(name)s, %(username)s, %(cover_art)s, %(recently_played)s::jsonb, NOW(), NOW())
         ON CONFLICT (person_id) 
         DO UPDATE SET 
             name = EXCLUDED.name,
@@ -211,11 +225,14 @@ def track_user_listen(
         RETURNING *
         """
         params = {
-            "user_id": user.person_id,
+            "person_id": user.person_id,
+            "user_id": user.user_id,
             "name": user_full_name,
             "username": user_name,
             "cover_art": user.cover_art,
-            "recently_played": json.dumps([[str(k), v] for k, v in recent_listens.items()]),
+            "recently_played": json.dumps(
+                [[str(k), v] for k, v in recent_listens.items()]
+            ),
         }
         _ = upsert_one(query=query, params=params)
         logger.info(
@@ -228,13 +245,13 @@ def track_user_listen(
     return None
 
 
-def get_user_recent_listens(user_id: UUID) -> list[str]:
+def get_user_recent_listens(user_id: str) -> list[str]:
     """
     -------------------------------------------------------
     Get the list of recent listens for a user.
     -------------------------------------------------------
     Parameters:
-         user_id - The ID of the user (UUID)
+         user_id - The ID of the user (str)
     Returns:
         A list of recent listens (list[str])
     -------------------------------------------------------

@@ -9,6 +9,7 @@ __updated__ = "2026-12-15"
 """
 
 # Imports
+import os
 from typing import Optional, Any
 from uuid import UUID
 from psycopg2.extras import register_uuid
@@ -20,11 +21,12 @@ from app.db.repository.base_db import (
     ttl_cache,
     upsert_one,
 )
-from app.db.schema import Artist, Song
+from app.db.schema import Artist, Song, UserListens, LikeType
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 register_uuid()
 AI_ARTIST_USERNAME = "sniffle-ai"
 AI_ARTIST_NAME = "Sniffle AI"
@@ -136,6 +138,7 @@ def insert_artist(artist: Artist) -> Optional[Artist]:
     get_artist.cache_clear()  # Clear the cache for get_artist to ensure fresh data is fetched next time
     return Artist(**row) if row else None
 
+
 def get_all_artists_index() -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
@@ -171,3 +174,48 @@ def get_or_create_ai_artist() -> Artist:
     if created is None:
         raise RuntimeError("Failed to create Sniffle AI artist")
     return created
+
+
+def get_trending_artists(limit: int = 10) -> list[dict[str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches trending artists based on the number of listens.
+    -------------------------------------------------------
+    Parameters:
+       limit - The maximum number of artists to fetch (int)
+    Returns:
+       artists - The fetched trending artists (list[dict])
+    -------------------------------------------------------
+    """
+    query = f"""
+        -- Fetch trending artists based on the number of listens
+        WITH song_artist_mapping AS (
+            SELECT 
+                UNNEST(s.artist_ids) AS artist_id,
+                s.song_id
+            FROM {Song.__tablename__} s
+        ),
+        song_listen_counts AS (
+            SELECT 
+                sam.artist_id,
+                SUM(ul.listen_count) AS total_count
+            FROM song_artist_mapping sam
+            JOIN {UserListens.__tablename__} ul 
+                ON sam.song_id = ul.target_id
+            WHERE ul.target_type = %(target_type)s
+            GROUP BY sam.artist_id
+        )
+        SELECT 
+            a.person_id AS id,
+            a.name,
+            COALESCE(slc.total_count, 0) AS count,
+            a.cover_art
+        FROM {Artist.__tablename__} a
+        LEFT JOIN song_listen_counts slc 
+            ON a.person_id = slc.artist_id
+        ORDER BY count DESC
+        LIMIT %(limit)s
+    """
+    params = {"limit": limit, "target_type": LikeType.SONG}
+    rows = fetch_all(query, params)
+    return rows if rows else []

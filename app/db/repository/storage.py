@@ -24,7 +24,8 @@ from app.db.schema import AudioStreamResult, InvalidRangeError
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 register_uuid()
 S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME") or "music-catalog"
 _INITIAL_S3_BUCKET_NAME = S3_BUCKET_NAME

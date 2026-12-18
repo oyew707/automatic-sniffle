@@ -14,7 +14,8 @@ from qwen_asr import Qwen3ASRModel
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "debug")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 DEVICE = (
     "cuda:0"
     if torch.cuda.is_available()

@@ -13,7 +13,8 @@ import os
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "debug")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 MODEL_PATH = "app/models/lyrics_scriber_mlx_turbo"
 FASTER_WHISPER_MODEL = "turbo"
 

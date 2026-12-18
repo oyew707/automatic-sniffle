@@ -12,8 +12,7 @@
 import { jest, test, describe, beforeEach } from '@jest/globals';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { FullscreenPlayer } from '../src/components/fullscreenPlayer';
-import { MiniPlayer } from '../src/components/miniPlayer';
+import { GlobalAudioPlayer } from '../src/components/GlobalAudioPlayer';
 import { SongRow } from '../src/components/songRow';
 import { useTrackPreload } from '../src/hooks/useTrackPreload';
 import { usePlayerStore } from '../src/store/playerStore';
@@ -127,9 +126,9 @@ beforeEach(() => {
 });
 
 describe('AI Generated badges & authenticated streaming', () => {
-  test('FullscreenPlayer shows AI Generated badge, mood prompt, clickable artist, and token stream URL', async () => {
+  test('GlobalAudioPlayer (fullscreen) shows AI Generated badge, mood prompt, clickable artist, and token stream URL', async () => {
     usePlayerStore.setState({ currentTrack: AI_SONG, playerOpen: true, isPlaying: true });
-    render(<FullscreenPlayer />);
+    render(<GlobalAudioPlayer />);
 
     expect(screen.getByText('AI Generated')).toBeInTheDocument();
     expect(screen.getByText(/Prompt: rainy midnight coffee shop lo-fi/i)).toBeInTheDocument();
@@ -146,16 +145,16 @@ describe('AI Generated badges & authenticated streaming', () => {
     expect(usePlayerStore.getState().playerOpen).toBe(false);
   });
 
-  test('FullscreenPlayer hides AI Generated badge for regular tracks', async () => {
+  test('GlobalAudioPlayer (fullscreen) hides AI Generated badge for regular tracks', async () => {
     usePlayerStore.setState({ currentTrack: REGULAR_SONG, playerOpen: true });
-    render(<FullscreenPlayer />);
+    render(<GlobalAudioPlayer />);
 
     expect(screen.queryByText('AI Generated')).not.toBeInTheDocument();
   });
 
-  test('MiniPlayer shows AI badge for AI tracks and passes token to streamUrl', async () => {
+  test('GlobalAudioPlayer (mini) shows AI badge for AI tracks and passes token to streamUrl', async () => {
     usePlayerStore.setState({ currentTrack: AI_SONG, playerOpen: false });
-    render(<MiniPlayer />);
+    render(<GlobalAudioPlayer />);
 
     expect(screen.getByText('AI')).toBeInTheDocument();
     await waitFor(() => {
@@ -166,9 +165,9 @@ describe('AI Generated badges & authenticated streaming', () => {
     });
   });
 
-  test('MiniPlayer hides AI badge for regular tracks', () => {
+  test('GlobalAudioPlayer (mini) hides AI badge for regular tracks', () => {
     usePlayerStore.setState({ currentTrack: REGULAR_SONG, playerOpen: false });
-    render(<MiniPlayer />);
+    render(<GlobalAudioPlayer />);
     expect(screen.queryByText('AI')).not.toBeInTheDocument();
   });
 

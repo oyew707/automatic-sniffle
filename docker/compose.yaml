@@ -44,12 +44,14 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+      args:
+        - VITE_API_BASE_URL=${VITE_API_BASE_URL:-http://${APP_HOST:-localhost}:${APP_PORT:-5001}}
     container_name: sniffle_frontend
     restart: always
     ports:
       - "${FRONTEND_PORT:-5173}:5173"
     environment:
-      - VITE_API_BASE_URL=http://${APP_HOST:-localhost}:${APP_PORT:-5001}
+      - VITE_API_BASE_URL=${VITE_API_BASE_URL:-http://${APP_HOST:-localhost}:${APP_PORT:-5001}}
       - VITE_CLERK_PUBLISHABLE_KEY=${VITE_CLERK_PUBLISHABLE_KEY}
     depends_on:
       - server

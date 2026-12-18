@@ -298,6 +298,22 @@ export function mockGetSongIndex(): SongIndexEntry[] {
 
 /**
  * -------------------------------------------------------
+ * Look up a full Song object by ID in the mock catalog.
+ * -------------------------------------------------------
+ * @param songId - target song identifier (string)
+ * @returns full song object (Song)
+ * -------------------------------------------------------
+ */
+export function mockGetSong(songId: string): Song {
+  const found = catalogState.find((s) => s.song_id === songId);
+  if (!found) {
+    throw new Error(`Song ${songId} not found in mock catalog`);
+  }
+  return toSong(found);
+}
+
+/**
+ * -------------------------------------------------------
  * Look up SongMetadata for a song ID in the mock catalog.
  * -------------------------------------------------------
  * @param songId - target song identifier (string)
@@ -305,11 +321,7 @@ export function mockGetSongIndex(): SongIndexEntry[] {
  * -------------------------------------------------------
  */
 export function mockGetSongMetadata(songId: string): SongMetadata {
-  const found = catalogState.find((s) => s.song_id === songId);
-  if (!found) {
-    throw new Error(`Song ${songId} not found in mock catalog`);
-  }
-  return found.meta;
+  return mockGetSong(songId).meta;
 }
 
 /**
@@ -320,7 +332,11 @@ export function mockGetSongMetadata(songId: string): SongMetadata {
  * -------------------------------------------------------
  */
 export function mockGetPlaylistIndex(): PlaylistIndexEntry[] {
-  return MOCK_PLAYLISTS.map((p) => ({ playlist_id: p.playlist_id, name: p.name }));
+  return MOCK_PLAYLISTS.map((p) => ({
+    playlist_id: p.playlist_id,
+    name: p.name,
+    user_ids: p.user_ids,
+  }));
 }
 
 /**

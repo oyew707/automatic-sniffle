@@ -26,7 +26,7 @@ export interface SongMetadata {
   explicit: boolean;
   album: string | null; // Playlist.id
   genres: string[];
-  lyrics?: { chunks: LyricLine[], text: string } | null;
+  lyrics?: { chunks?: LyricLine[]; timestamped?: LyricLine[]; text: string } | null;
   description: string;
   cover_art: string | null;
   bpm?: number;
@@ -44,11 +44,11 @@ export interface Song extends SongIndexEntry {
 export interface PlaylistIndexEntry {
   playlist_id: string;
   name: string;
+  user_ids: string[];
 }
 export interface Playlist extends PlaylistIndexEntry {
   description: string;
   cover_art?: string | null;
-  user_ids: string[];
   is_album: boolean;
 }
 
@@ -70,7 +70,7 @@ export interface RecommendationResponse {
 export type HeaderItemType = 'songs' | 'playlists' | 'artists';
 
 export interface CreatePlaylistPayload {
-  name: string;
+  playlist_name: string;
   description: string;
   public: boolean;
 }
@@ -94,10 +94,18 @@ export interface MoveSongInPlaylistPayload {
 }
 
 export interface LyricLine {
-  time: number; 
-  text: string 
+  start: number;
+  text: string;
+  end?: number;
+  time?: number;
 }
 
+export interface TrendingResponse {
+  id: string;
+  name: string;
+  count: number;
+  cover_art?: string;
+}
 
 // ── Phase 2: AI generation ──────────────────────────────────────
 

@@ -15,6 +15,8 @@ import { usePlayerStore } from '../store/playerStore';
 import type { PlaySource } from '../store/playerStore';
 import { isAiGeneratedSong } from '../types';
 import type { Song } from '../types';
+import { useAuth } from '@clerk/clerk-react';
+import { useEffect, useState } from 'react';
 
 // Constants
 interface SongRowProps {
@@ -28,8 +30,8 @@ interface SongRowProps {
  * -------------------------------------------------------
  * Formats a duration in seconds to a string in the format "mm:ss"
  * -------------------------------------------------------
- * @param 
- * @returns 
+ * @param seconds The duration in seconds
+ * @returns A string representing the duration in "mm:ss" format
  * -------------------------------------------------------
  */
 function formatDuration(seconds: number): string {
@@ -40,16 +42,24 @@ function formatDuration(seconds: number): string {
 
 /**
  * -------------------------------------------------------
- * 
+ * A Song Row component that displays song information and allows playing, liking, and queueing songs.
  * -------------------------------------------------------
- * @param 
- * @returns 
+ * @param props The properties for the SongRow component, including the song, its index, the source of playback, and all songs in the list.
+ * @returns JSX.Element representing the SongRow component.
  * -------------------------------------------------------
  */
 export function SongRow({ song, index, source, allSongs }: SongRowProps) {
   const { playSong, toggleLike, isLiked } = usePlayerStore();
+  const { getToken } = useAuth();
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const queue = allSongs.slice(index + 1);
-  const liked = isLiked(song.song_id);
+  const liked = isLiked(song.song_id, 'song');
+
+  useEffect(() => {
+    getToken().then((token) => {
+      setAuthToken(token);
+    });
+  }, [getToken]);
 
   return (
     <motion.li
@@ -81,7 +91,7 @@ export function SongRow({ song, index, source, allSongs }: SongRowProps) {
         className={`song-row__like ${liked ? 'song-row__like--active' : ''}`}
         variants={{ hovered: { opacity: 1 } }}
         initial={{ opacity: 0 }}
-        onClick={(e) => { e.stopPropagation(); toggleLike(song.song_id); }}
+        onClick={(e) => { e.stopPropagation(); toggleLike(authToken, song.song_id, 'song'); }}
         whileTap={{ scale: 0.8 }}
         aria-label={liked ? 'Unlike' : 'Like'}
       >
@@ -103,3 +113,4 @@ export function SongRow({ song, index, source, allSongs }: SongRowProps) {
  * @returns 
  * -------------------------------------------------------
  */
+

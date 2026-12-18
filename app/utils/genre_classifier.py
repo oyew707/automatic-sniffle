@@ -13,7 +13,8 @@ import os
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 BATCH_SIZE = 3
 MODEL_PATH = os.path.join(os.getcwd(), "app", "models", "genre_classifier")
 

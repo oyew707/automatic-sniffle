@@ -20,7 +20,8 @@ from sqlalchemy.engine import Engine
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 DEFAULT_POSTGRES_DB = "automatic_sniffle"
 POSTGRES_HOST = os.getenv("RELDB_HOST", "phantomtroupe.local")
 POSTGRES_PORT = os.getenv("RELDB_PORT", "5432")

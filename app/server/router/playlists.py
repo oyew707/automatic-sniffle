@@ -11,21 +11,19 @@ __updated__ = "2026-12-15"
 # Imports
 import os
 from typing import Optional
-from uuid import UUID
 from app.db.schema import Playlist
 from dotenv import load_dotenv
 from fastapi import APIRouter, status, Request, HTTPException, Depends
 from app.utils.logger import get_logger
 from fastapi.responses import JSONResponse
-from app.db.repository import (
-    AccessDeniedError,
-    get_song,
+from app.db.repository.base_db import AccessDeniedError
+from app.db.repository.song_repo import get_song
+from app.db.repository.playlist_repo import (
     get_playlist_db,
     get_all_playlists_index,
     create_playlist,
     get_songs_in_playlist,
     add_song_to_playlist,
-    normalize_user_id,
     remove_song_from_playlist,
     reorder_song_in_playlist,
     delete_playlist,
@@ -42,25 +40,23 @@ from app.server.security import require_auth, verify_request
 # Constants
 WD = os.getcwd()
 load_dotenv()
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 router = APIRouter()
 
 
-def _get_actor(request: Request) -> tuple[Optional[UUID], Optional[str]]:
+def _get_actor(request: Request) -> tuple[Optional[str], Optional[str]]:
     """
     -------------------------------------------------------
-    Extract normalized user UUID (None for guests) and role from request.state.
+    Extract Clerk user ID (None for guests) and role from request.state.
     -------------------------------------------------------
     Parameters:
        request - incoming FastAPI request object (Request)
     Returns:
-       result - returned value (tuple[Optional[UUID], Optional[str]])
+       actor - tuple of (user_id, user_role) (tuple[Optional[str], Optional[str]])
     -------------------------------------------------------
     """
     user_id = getattr(request.state, "user_id", None)
-    user_uuid = getattr(request.state, "user_uuid", None)
-    if user_uuid is None and user_id:
-        user_uuid = normalize_user_id(user_id)
     if getattr(request.state, "is_admin", False):
         user_role = "admin"
     else:
@@ -68,7 +64,7 @@ def _get_actor(request: Request) -> tuple[Optional[UUID], Optional[str]]:
         user_role = getattr(request.state, "user_role", None) or (
             payload.get("role") if isinstance(payload, dict) else None
         )
-    return user_uuid, user_role
+    return user_id, user_role
 
 
 @router.get(
@@ -88,20 +84,15 @@ def get_playlist_songs(playlist_id: str, request: Request):
       songs - list of songs in the playlist (list of dict)
     -------------------------------------------------------
     """
-    user_uuid, user_role = _get_actor(request)
+    user_id, user_role = _get_actor(request)
     try:
         logger.info(
             f"Fetching songs for playlist with ID: {playlist_id}",
         )
-        res = get_songs_in_playlist(user_uuid, user_role, playlist_id)
-        if len(res) == 0:
-            raise HTTPException(
-                status_code=status.HTTP_501_NOT_IMPLEMENTED,
-                detail="Album not implemented yet",
-            )
+        res = get_songs_in_playlist(user_id, user_role, playlist_id)
     except AccessDeniedError as ade:
         logger.error(
-            f"Access denied for user {user_uuid} to playlist {playlist_id}: {str(ade)}"
+            f"Access denied for user {user_id} to playlist {playlist_id}: {str(ade)}"
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -138,12 +129,12 @@ def get_playlist_metadata(playlist_id: str, request: Request):
       metadata - dictionary containing playlist metadata (dict)
     -------------------------------------------------------
     """
-    user_uuid, user_role = _get_actor(request)
+    user_id, user_role = _get_actor(request)
     try:
         logger.info(
             f"Fetching metadata for playlist with ID: {playlist_id}",
         )
-        res = get_playlist_db(user_uuid, user_role, playlist_id)
+        res = get_playlist_db(user_id, user_role, playlist_id)
         if res is None:
             logger.error(
                 f"Playlist with ID {playlist_id} not found",
@@ -153,7 +144,7 @@ def get_playlist_metadata(playlist_id: str, request: Request):
             )
     except AccessDeniedError as ade:
         logger.error(
-            f"Access denied for user {user_uuid} to playlist {playlist_id}: {str(ade)}"
+            f"Access denied for user {user_id} to playlist {playlist_id}: {str(ade)}"
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -186,9 +177,9 @@ def get_playlist_index(request: Request):
       playlists_index - list of all playlists (list of dict)
     -------------------------------------------------------
     """
-    user_uuid, user_role = _get_actor(request)
+    user_id, user_role = _get_actor(request)
     try:
-        playlists_index = get_all_playlists_index(user_uuid, user_role)
+        playlists_index = get_all_playlists_index(user_id, user_role)
         return playlists_index
     except Exception as e:
         logger.error(
@@ -217,18 +208,21 @@ def create_playlist_endpoint(payload: CreatePlaylistRequest, request: Request):
         playlist - created playlist details (dict)
     -------------------------------------------------------
     """
-    user_uuid, _ = _get_actor(request)
-    if user_uuid is None:
+    user_id, _ = _get_actor(request)
+    if user_id is None:
         logger.warning("Unauthenticated request to create playlist")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User must be authenticated to create a playlist",
         )
     try:
+        logger.debug(
+            f"Creating playlist for user {user_id} with name: {payload.playlist_name}",
+        )
         playlist = Playlist(
             name=payload.playlist_name,
             description=payload.description,
-            user_ids=[user_uuid],
+            user_ids=[user_id],
             is_album=False,  # Assuming new playlists are not albums
         )
         created_playlist = create_playlist(playlist)
@@ -268,9 +262,9 @@ def update_playlist_metadata_endpoint(
         playlist - updated playlist details (dict)
     -------------------------------------------------------
     """
-    user_uuid, user_role = _get_actor(request)
+    user_id, user_role = _get_actor(request)
     try:
-        existing_playlist = get_playlist_db(user_uuid, user_role, playlist_id)
+        existing_playlist = get_playlist_db(user_id, user_role, playlist_id)
         if existing_playlist is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -284,6 +278,8 @@ def update_playlist_metadata_endpoint(
             existing_playlist.description = payload.description
         if payload.is_public is not None:
             existing_playlist.public = payload.is_public
+        if payload.user_ids is not None:
+            existing_playlist.user_ids = payload.user_ids
 
         updated_playlist = create_playlist(existing_playlist)
         if updated_playlist is None:
@@ -295,7 +291,7 @@ def update_playlist_metadata_endpoint(
         return updated_playlist.model_dump()
     except AccessDeniedError as ade:
         logger.error(
-            f"Access denied for user {user_uuid} to update playlist {playlist_id}: {str(ade)}"
+            f"Access denied for user {user_id} to update playlist {playlist_id}: {str(ade)}"
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -328,9 +324,9 @@ def delete_playlist_endpoint(playlist_id: str, request: Request):
         message - confirmation message (dict)
     -------------------------------------------------------
     """
-    user_uuid, user_role = _get_actor(request)
+    user_id, user_role = _get_actor(request)
     try:
-        existing_playlist = get_playlist_db(user_uuid, user_role, playlist_id)
+        existing_playlist = get_playlist_db(user_id, user_role, playlist_id)
         if existing_playlist is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -346,7 +342,7 @@ def delete_playlist_endpoint(playlist_id: str, request: Request):
         return {"message": f"Playlist with ID {playlist_id} has been deleted."}
     except AccessDeniedError as ade:
         logger.error(
-            f"Access denied for user {user_uuid} to delete playlist {playlist_id}: {str(ade)}"
+            f"Access denied for user {user_id} to delete playlist {playlist_id}: {str(ade)}"
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -382,9 +378,9 @@ def add_song_to_playlist_endpoint(
         message - confirmation message (dict)
     -------------------------------------------------------
     """
-    user_uuid, user_role = _get_actor(request)
+    user_id, user_role = _get_actor(request)
     try:
-        playlist = get_playlist_db(user_uuid, user_role, playlist_id=playlist_id)
+        playlist = get_playlist_db(user_id, user_role, playlist_id=playlist_id)
         if playlist is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Playlist not found"
@@ -407,7 +403,7 @@ def add_song_to_playlist_endpoint(
             )
     except AccessDeniedError as ade:
         logger.error(
-            f"Access denied for user {user_uuid} to add song to playlist {playlist_id}: {str(ade)}"
+            f"Access denied for user {user_id} to add song to playlist {playlist_id}: {str(ade)}"
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -443,9 +439,9 @@ def remove_song_from_playlist_endpoint(
         message - confirmation message (dict)
     -------------------------------------------------------
     """
-    user_uuid, user_role = _get_actor(request)
+    user_id, user_role = _get_actor(request)
     try:
-        playlist = get_playlist_db(user_uuid, user_role, playlist_id=playlist_id)
+        playlist = get_playlist_db(user_id, user_role, playlist_id=playlist_id)
         if playlist is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Playlist not found"
@@ -463,7 +459,7 @@ def remove_song_from_playlist_endpoint(
             )
     except AccessDeniedError as ade:
         logger.error(
-            f"Access denied for user {user_uuid} to remove song from playlist {playlist_id}: {str(ade)}"
+            f"Access denied for user {user_id} to remove song from playlist {playlist_id}: {str(ade)}"
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -499,10 +495,10 @@ def reorder_song_endpoint(
         message - confirmation message (dict)
     -------------------------------------------------------
     """
-    user_uuid, user_role = _get_actor(request)
+    user_id, user_role = _get_actor(request)
     try:
         new_position = reorder_song_in_playlist(
-            user_id=user_uuid,
+            user_id=user_id,
             user_role=user_role,
             playlist_id=playlist_id,
             song_id=payload.song_id,
@@ -516,7 +512,7 @@ def reorder_song_endpoint(
             )
     except AccessDeniedError as ade:
         logger.error(
-            f"Access denied for user {user_uuid} to reorder song in playlist {playlist_id}: {str(ade)}"
+            f"Access denied for user {user_id} to reorder song in playlist {playlist_id}: {str(ade)}"
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

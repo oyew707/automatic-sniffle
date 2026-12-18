@@ -8,6 +8,7 @@ __updated__ = "2026-12-15"
 -------------------------------------------------------
 """
 
+# Imports
 from contextlib import asynccontextmanager
 import os
 import re
@@ -35,7 +36,9 @@ from app.server.router.system import router as system_router
 from app.server.router.users import router as users_router
 from .utils.logger import get_logger
 
-logger = get_logger(__name__, "debug")
+# Constants
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 APP_HOST = os.getenv("APP_HOST", "localhost") or "localhost"
 
 _TABLE_MODELS = (
@@ -57,9 +60,9 @@ async def lifespan(app: FastAPI):
     Ensure DB tables exist on startup (best-effort) and close QueueClient on shutdown.
     -------------------------------------------------------
     Parameters:
-       app - app (FastAPI)
+       app - FastAPI application instance (FastAPI)
     Returns:
-       result - returned value (Iterator[Any])
+       result - async lifespan context iterator (AsyncIterator[None])
     -------------------------------------------------------
     """
     del app
@@ -73,7 +76,6 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         close_queue_client()
-
 
 def create_app() -> FastAPI:
     """

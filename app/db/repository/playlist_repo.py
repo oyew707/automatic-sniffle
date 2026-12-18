@@ -9,6 +9,7 @@ __updated__ = "2026-12-15"
 """
 
 # Imports
+import os
 from typing import Optional, Any
 from uuid import UUID
 from psycopg2.extras import register_uuid
@@ -23,13 +24,14 @@ from app.db.repository.base_db import (
     upsert_one,
     AccessDeniedError,
 )
-from app.db.schema import Playlist, PlaylistSong, Song
+from app.db.schema import Playlist, PlaylistSong, Song, UserListens, LikeType
 from app.db.conn import get_postgres_conn
 from app.utils.logger import get_logger
 from app.utils.song_ordering import next_position, position_between, InsertionError
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 register_uuid()
 PLAYLIST_CACHE_TTL_SECONDS = 30.0
 
@@ -77,6 +79,8 @@ def get_playlist_db(
     Fetches a playlist from the database by ID.
     -------------------------------------------------------
     Parameters:
+       user_id - The ID of the user making the request (str)
+       user_role - The role of the user making the request (str)
        playlist_id - The ID of the playlist to fetch (UUID)
        playlist_name - The name of the playlist to fetch (str)
     Returns:
@@ -103,7 +107,7 @@ def get_playlist_db(
         playlist = Playlist(**row)
         if user_role != "admin" and (
             user_id not in playlist.user_ids or not playlist.public
-        ):
+        ) and not playlist.is_album:
             logger.warning(
                 f"Access denied for user {user_id} to playlist {playlist.playlist_id}"
             )
@@ -131,7 +135,7 @@ def _upsert_playlist(playlist: Playlist, is_album: bool) -> Optional[Playlist]:
     description = (
         normalize_text(playlist.description) if playlist.description else None
     )
-    user_ids = normalize_uuid_list(playlist.user_ids)
+    user_ids = playlist.user_ids
     public = True
 
     logger.info(f"Inserting/updating {'album' if is_album else 'playlist'} : {name}")
@@ -165,13 +169,13 @@ def _upsert_playlist(playlist: Playlist, is_album: bool) -> Optional[Playlist]:
     return Playlist(**row) if row else None
 
 
-def get_all_playlists_index(user_id: UUID, user_role: str) -> list[dict[str, Any]]:
+def get_all_playlists_index(user_id: str, user_role: str) -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
     Fetches all playlists from the database.
     -------------------------------------------------------
     Parameters:
-        user_id - The ID of the user requesting the playlists (UUID)
+        user_id - The ID of the user requesting the playlists (str)
         user_role - The role of the user requesting the playlists (str)
     Returns:
        playlists - The fetched playlists (list[Playlist])
@@ -180,14 +184,14 @@ def get_all_playlists_index(user_id: UUID, user_role: str) -> list[dict[str, Any
     if user_role != "admin":
         rows = fetch_all(
             """
-            SELECT playlist_id, name, description 
+            SELECT playlist_id, name, user_ids 
             FROM playlists 
             WHERE public = TRUE OR %(user_id)s = ANY(user_ids)
             """,
             {"user_id": user_id},
         )
     else:
-        rows = fetch_all("SELECT playlist_id, name, description FROM playlists")
+        rows = fetch_all("SELECT playlist_id, name, user_ids FROM playlists")
     return rows if rows else []
 
 
@@ -280,7 +284,7 @@ def remove_song_from_playlist(playlist_id: UUID, song_id: UUID) -> bool:
 
 
 def reorder_song_in_playlist(
-    user_id: UUID,
+    user_id: str,
     user_role: str,
     playlist_id: UUID,
     song_id: UUID,
@@ -295,6 +299,8 @@ def reorder_song_in_playlist(
     to move to the start or end of the playlist.
     -------------------------------------------------------
     Parameters:
+        user_id - The ID of the user making the request (str)
+        user_role - The role of the user making the request (str)
         playlist_id - The ID of the playlist (UUID)
         song_id - The ID of the song to move (UUID)
         before_song_id - The ID of the song that should come after the moved song (UUID, optional)
@@ -404,7 +410,7 @@ def _get_playlist_song_positions(playlist_id: UUID) -> list[dict[str, Any]]:
 
 @ttl_cache(maxsize=1024, ttl=PLAYLIST_CACHE_TTL_SECONDS)
 def get_songs_in_playlist(
-    user_id, user_role, playlist_id: UUID, playlist_name: str = None
+    user_id: str, user_role: str, playlist_id: UUID, playlist_name: str = None
 ) -> list[dict[str, Any]]:
     """
     -------------------------------------------------------
@@ -412,7 +418,7 @@ def get_songs_in_playlist(
     ordered by their position.
     -------------------------------------------------------
     Parameters:
-        user_id - The ID of the user making the request (UUID)
+        user_id - The ID of the user making the request (str)
         user_role - The role of the user making the request (str)
         playlist_id - The ID of the playlist (UUID)
         playlist_name - The name of the playlist (str, optional)
@@ -592,3 +598,33 @@ def playlist_rebalance(playlist_id: UUID) -> bool:
     if result:
         get_songs_in_playlist.cache_clear()
     return result
+
+def get_trending_playlists(limit: int = 10) -> list[dict[str, Any]]:
+    """
+    -------------------------------------------------------
+    Fetches trending playlists based on the number of songs they have.
+    -------------------------------------------------------
+    Parameters:
+       limit - The maximum number of playlists to fetch (int)
+    Returns:
+       playlists - The fetched trending playlists (list[dict])
+    -------------------------------------------------------
+    """
+    query = f"""
+        SELECT 
+            p.playlist_id AS id, 
+            ANY_VALUE(p.name) AS name, 
+            SUM(ul.listen_count) AS count, 
+            ANY_VALUE(p.cover_art) AS cover_art
+        FROM {Playlist.__tablename__} p
+        INNER JOIN {UserListens.__tablename__} ul 
+            ON p.playlist_id = ul.target_id
+            AND ul.target_type = %(target_type)s
+        WHERE p.public = TRUE
+        GROUP BY p.playlist_id
+        ORDER BY count DESC
+        LIMIT %(limit)s
+    """
+    params = {"limit": limit, "target_type": LikeType.PLAYLIST}
+    rows = fetch_all(query, params)
+    return rows if rows else []

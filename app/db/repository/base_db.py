@@ -25,7 +25,8 @@ from pydantic import BaseModel
 from sqlmodel import SQLModel
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 register_uuid()
 POST_DB = os.getenv("POSTGRES_DB") or "automatic_sniffle"
 _INITIAL_POST_DB = POST_DB

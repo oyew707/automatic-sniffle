@@ -26,7 +26,6 @@ from app.db.repository import (
     get_song,
     get_song_audio_stream,
     get_song_embedding,
-    normalize_user_id,
     normalize_uuid,
 )
 from app.db.repository.user_repo import track_user_listen
@@ -61,7 +60,8 @@ class GenerationJobStatus(str, Enum):
 # Constants
 WD = os.getcwd()
 load_dotenv()
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 router = APIRouter()
 DEFAULT_MAX_GENERATED_SONGS_PER_USER = 20
 _ACTIVE_GEN_STATUSES = {
@@ -159,10 +159,7 @@ def get_song_metadata(song_id: str, request: Request):
         )
 
     _best_effort_enqueue_missing(res)
-    meta = meta_to_dict(res.meta)
-    meta["lyrics"] = normalize_lyrics(meta.get("lyrics"))
-    meta["cover_art"] = _rewrite_cover_art(res.song_id, meta.get("cover_art"))
-    return meta
+    return serialize_song_for_response(res)
 
 
 @router.get(
@@ -270,11 +267,8 @@ def get_song_file(
         )
 
     if stream.start == 0:
-        user_uuid = getattr(request.state, "user_uuid", None) or normalize_user_id(
-            user_id
-        )
         track_user_listen(
-            user_id=user_uuid,
+            user_id=user_id,
             user_name=getattr(request.state, "user_name", ""),
             user_full_name=getattr(request.state, "full_name", ""),
             target_id=parsed_id,

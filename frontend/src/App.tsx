@@ -9,24 +9,23 @@
  */
 
 // Imports
-import { ClerkProvider } from '@clerk/clerk-react';
+import { ClerkProvider, useAuth } from '@clerk/clerk-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CLERK_PUBLISHABLE_KEY } from './env';
 import { usePlayerStore } from './store/playerStore';
-import { Sidebar }           from './components/sidebar';
-import { Header }            from './components/header';
-import { FullscreenPlayer }  from './components/fullscreenPlayer';
-import { MiniPlayer }        from './components/miniPlayer';
-import { QueuePanel }        from './components/queuePanel';
-import { HomePage }          from './views/homePage';
-import { ExplorePage }       from './views/explorePage';
-import { LibraryPage }       from './views/libraryPage';
-import { AdminPage }         from './views/adminPage';
-import { ArtistPage }        from './views/artistPage';
-import { PlaylistPage }      from './views/playlistpage';
+import { Sidebar } from './components/sidebar';
+import { Header } from './components/header';
+import { GlobalAudioPlayer } from './components/GlobalAudioPlayer';
+import { QueuePanel } from './components/queuePanel';
+import { HomePage } from './views/homePage';
+import { ExplorePage } from './views/explorePage';
+import { LibraryPage } from './views/libraryPage';
+import { AdminPage } from './views/adminPage';
+import { ArtistPage } from './views/artistPage';
+import { PlaylistPage } from './views/playlistpage';
 import type { HeaderItemType } from './types';
 import { useState } from 'react';
-import { getSongMetadata } from './api';
+import { getSong, getRecommendations } from './api';
 import './App.css'
 
 // Constants
@@ -46,25 +45,66 @@ type HeaderItem = {
  * -------------------------------------------------------
  */
 function ActiveView() {
-  const { activeView, activePage } = usePlayerStore();
+  const { playSong, setPlayerOpen, recentlyPlayed, activePage, setActivePage } = usePlayerStore();
+  const { getToken } = useAuth();
+
+  function handleSelectHeaderItem(item: HeaderItem) {
+    if (item.type === 'artists') {
+      // Open artist page
+      setActivePage({ kind: 'artist', id: item.id });
+    } else if (item.type === 'playlists') {
+      // Open playlist page
+      setActivePage({ kind: 'playlist', id: item.id });
+    } else {
+      // For songs, play the song and open the player
+      getToken().then(token => {
+        getRecommendations([item.id], 10, token).then(recommendedSongs => {
+          const queueIds = Array.from(new Set([item.id, ...recommendedSongs.recommendations]));
+          const songPromises = queueIds.map(id => getSong(id));
+          return Promise.all(songPromises);
+        }).then(songs => {
+          if (songs.length > 0) {
+            const [firstSong, ...rest] = songs;
+            playSong(firstSong, { kind: 'catalog' }, rest);
+          }
+        }).catch(error => {
+          console.error('Error fetching song or recommendations:', error);
+          const cachedSong = recentlyPlayed.find(s => s.song_id === item.id);
+          if (cachedSong) {
+            playSong(cachedSong, { kind: 'catalog' });
+          } else {
+            getSong(item.id).then(song => {
+              playSong(song, { kind: 'catalog' });
+            });
+          }
+        });
+      })
+      setPlayerOpen(true);
+    }
+  }
 
   // Playlist / artist pages override the sidebar-driven view
   if (activePage.kind === 'artist') {
-    return <ArtistPage artistId={activePage.id} />;
+    return <ArtistPage artistId={activePage.id} onSelectItem={handleSelectHeaderItem} />;
   } else if (activePage.kind === 'playlist') {
     return <PlaylistPage playlistId={activePage.id} />;
   }
-  const views = { home: <HomePage />, explore: <ExplorePage />, library: <LibraryPage />, admin: <AdminPage /> };
+  const views = {
+    home: <HomePage onSelectItem={handleSelectHeaderItem} />,
+    explore: <ExplorePage onSelectItem={handleSelectHeaderItem} />,
+    library: <LibraryPage onSelectItem={handleSelectHeaderItem} />,
+    admin: <AdminPage />,
+  };
   return (
     <AnimatePresence mode="wait">
       <motion.div
-        key={activeView}
+        key={activePage.view}
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -12 }}
         transition={{ duration: 0.2 }}
       >
-        {views[activeView]}
+        {views[activePage.view]}
       </motion.div>
     </AnimatePresence>
   );
@@ -80,6 +120,8 @@ function ActiveView() {
 function Layout() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const { playSong, setPlayerOpen, setActivePage, recentlyPlayed } = usePlayerStore();
+  const { getToken } = useAuth();
+
 
   function handleSelectHeaderItem(item: HeaderItem) {
     if (item.type === 'artists') {
@@ -90,22 +132,35 @@ function Layout() {
       setActivePage({ kind: 'playlist', id: item.id });
     } else {
       // For songs, play the song and open the player
-      const cachedSong = recentlyPlayed.find(s => s.song_id === item.id);
-      if (cachedSong) {
-        playSong(cachedSong, { kind: 'catalog' });
-      } else {
-        getSongMetadata(item.id).then(metadata => {
-          playSong({ song_id: item.id, title: item.name, artist_names: item.owners || [], meta: metadata }, { kind: 'catalog' });
+      getToken().then(token => {
+        getRecommendations([item.id], 10, token).then(recommendedSongs => {
+          const queueIds = Array.from(new Set([item.id, ...recommendedSongs.recommendations]));
+          const songPromises = queueIds.map(id => getSong(id));
+          return Promise.all(songPromises);
+        }).then(songs => {
+          if (songs.length > 0) {
+            const [firstSong, ...rest] = songs;
+            playSong(firstSong, { kind: 'catalog' }, rest);
+          }
+        }).catch(error => {
+          console.error('Error fetching song or recommendations:', error);
+          const cachedSong = recentlyPlayed.find(s => s.song_id === item.id);
+          if (cachedSong) {
+            playSong(cachedSong, { kind: 'catalog' });
+          } else {
+            getSong(item.id).then(song => {
+              playSong(song, { kind: 'catalog' });
+            });
+          }
         });
-      }
+      })
       setPlayerOpen(true);
-
     }
   }
 
   return (
     <div className="app-shell">
-      <Sidebar isMobileOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)}/>
+      <Sidebar isMobileOpen={isMobileOpen} onClose={() => setIsMobileOpen(false)} />
       <div className="app-content">
         <Header onMenuClick={() => setIsMobileOpen(prev => !prev)} onSelectItem={handleSelectHeaderItem} />
         <main className="app-main">
@@ -113,8 +168,7 @@ function Layout() {
         </main>
       </div>
       {/* Global portals */}
-      <FullscreenPlayer />
-      <MiniPlayer />
+      <GlobalAudioPlayer />
       <QueuePanel />
     </div>
   );

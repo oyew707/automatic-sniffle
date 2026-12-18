@@ -40,7 +40,7 @@ interface SidebarProps {
  * -------------------------------------------------------
  */
 export function Sidebar({ isMobileOpen, onClose }: SidebarProps) {
-  const { activeView, setActiveView } = usePlayerStore();
+  const { activePage, setActivePage } = usePlayerStore();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isAdmin, setIsAdmin] = useState(USE_MOCK_DATA);
   const { isSignedIn, getToken } = useAuth();
@@ -105,9 +105,9 @@ export function Sidebar({ isMobileOpen, onClose }: SidebarProps) {
           {navItems.map(({ key, label, Icon }) => (
             <button
               key={key}
-              className={`sidebar__item ${activeView === key ? 'sidebar__item--active' : ''}`}
+              className={`sidebar__item ${activePage.kind === 'view' && activePage.view === key ? 'sidebar__item--active' : ''}`}
               onClick={() => {
-                setActiveView(key);
+                setActivePage({ kind: 'view', view: key });
                 if (window.innerWidth < 768) onClose(); // Close sidebar on mobile after selection
               }}
             >
@@ -121,7 +121,7 @@ export function Sidebar({ isMobileOpen, onClose }: SidebarProps) {
                   {label}
                 </motion.span>
               )}
-              {activeView === key && (
+              {activePage.kind === 'view' && activePage.view === key && (
                 <motion.div
                   layoutId="sidebar-active"
                   className="sidebar__active-pill"

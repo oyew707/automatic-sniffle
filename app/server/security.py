@@ -24,7 +24,8 @@ from app.db.repository.base_db import normalize_user_id
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 
 USER_CACHE_TTL_SECONDS = 300
 clerk_client: Optional[Clerk] = None
@@ -148,7 +149,7 @@ def _get_clerk_user_details(client: Clerk, user_id: str) -> dict[str, Any]:
             return cached_entry[1]
 
     try:
-        user_response = client.users.get_user(user_id)
+        user_response = client.users.get(user_id=user_id)
         first_name = getattr(user_response, "first_name", None) or ""
         last_name = getattr(user_response, "last_name", None) or ""
         user_name = getattr(user_response, "username", None) or ""

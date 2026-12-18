@@ -30,9 +30,11 @@ jest.mock('../src/api', () => ({
   generateSong: jest.fn(),
   getGeneratedFeed: jest.fn(),
   getPlaylistIndex: jest.fn(() => Promise.resolve([])),
+  getTrendingItems: jest.fn(() => Promise.resolve([])),
   createPlaylist: jest.fn(),
   deletePlaylist: jest.fn(),
-  getPlaylistSongs: jest.fn(),
+  getSong: jest.fn(),
+  getPlaylist: jest.fn(),
 }));
 
 const mockedApi = api as jest.Mocked<typeof api>;
@@ -60,7 +62,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetToken.mockResolvedValue('clerk-jwt-123');
   usePlayerStore.setState({
-    activeView: 'explore',
     libraryTab: 'playlists',
     activePage: { kind: 'view', view: 'explore' },
     currentTrack: null,
@@ -102,7 +103,7 @@ describe('ExplorePage — Made For You AI generator', () => {
     expect(await screen.findByText(/queued/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /view in generated/i }));
 
-    expect(usePlayerStore.getState().activeView).toBe('library');
+    expect(usePlayerStore.getState().activePage).toEqual({ kind: 'view', view: 'library' });
     expect(usePlayerStore.getState().libraryTab).toBe('generated');
   });
 
@@ -120,7 +121,7 @@ describe('ExplorePage — Made For You AI generator', () => {
 
 describe('LibraryPage — Generated tab', () => {
   test('renders active queue jobs, failed job reason, and completed AI tracks', async () => {
-    usePlayerStore.setState({ activeView: 'library', libraryTab: 'generated' });
+    usePlayerStore.setState({ activePage: { kind: 'view', view: 'library' }, libraryTab: 'generated' });
     mockedApi.getGeneratedFeed.mockResolvedValueOnce({
       jobs: [
         { job_id: 'j1', status: 'processing', mood: 'tokyo train lo-fi', duration_seconds: 45 },
@@ -139,7 +140,7 @@ describe('LibraryPage — Generated tab', () => {
   });
 
   test('renders actionable empty state CTA that navigates to Explore', async () => {
-    usePlayerStore.setState({ activeView: 'library', libraryTab: 'generated' });
+    usePlayerStore.setState({ activePage: { kind: 'view', view: 'library' }, libraryTab: 'generated' });
     mockedApi.getGeneratedFeed.mockResolvedValueOnce({ jobs: [], songs: [] });
 
     render(<LibraryPage />);
@@ -147,6 +148,6 @@ describe('LibraryPage — Generated tab', () => {
     const cta = await screen.findByRole('button', { name: /generate a lo-fi track/i });
     fireEvent.click(cta);
 
-    expect(usePlayerStore.getState().activeView).toBe('explore');
+    expect(usePlayerStore.getState().activePage).toEqual({ kind: 'view', view: 'explore' });
   });
 });

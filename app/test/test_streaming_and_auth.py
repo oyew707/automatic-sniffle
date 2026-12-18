@@ -315,10 +315,12 @@ class TestStreamingAndAuth(unittest.TestCase):
 
         self.assertEqual(resp.status_code, 200)
         body = resp.json()
-        self.assertEqual(body["cover_art"], f"/api/songs/{sid}/cover")
-        self.assertEqual(body["lyrics"]["text"], "hello")
+        self.assertEqual(body["song_id"], str(sid))
+        self.assertEqual(body["title"], "Metadata Track")
+        self.assertEqual(body["meta"]["cover_art"], f"/api/songs/{sid}/cover")
+        self.assertEqual(body["meta"]["lyrics"]["text"], "hello")
         self.assertEqual(
-            body["lyrics"]["chunks"],
+            body["meta"]["lyrics"]["chunks"],
             [{"time": 1.0, "start": 1.0, "end": 2.5, "text": "hello"}],
         )
         # Ensure cached Song model was not mutated in-place
@@ -380,7 +382,7 @@ class TestStreamingAndAuth(unittest.TestCase):
             is_signed_in=(req.headers.get("Authorization") == "Bearer jwt-token-123" or req.headers.get("Authorization") == "Bearer jwt-abc" or req.headers.get("Authorization") == "Bearer t1"),
             payload={"sub": "user_2abc"} if (req.headers.get("Authorization") or "").startswith("Bearer ") else None,
         )
-        fake_clerk.users.get_user.return_value = SimpleNamespace(
+        fake_clerk.users.get.return_value = SimpleNamespace(
             first_name="Ada",
             last_name="Lovelace",
             username="ada",
@@ -400,8 +402,8 @@ class TestStreamingAndAuth(unittest.TestCase):
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(r1.json(), {"user_id": "user_2abc"})
         self.assertEqual(r_non_stream.status_code, 401)
-        # Second request hit the 5-minute TTL cache for Clerk users.get_user
-        self.assertEqual(fake_clerk.users.get_user.call_count, 1)
+        # Second request hit the 5-minute TTL cache for Clerk users.get
+        self.assertEqual(fake_clerk.users.get.call_count, 1)
         forwarded_req = fake_clerk.authenticate_request.call_args_list[0].args[0]
         self.assertEqual(forwarded_req.headers.get("Authorization"), "Bearer jwt-token-123")
         self.assertEqual(forwarded_req.url.path, "/api/stream/test-song")
@@ -411,7 +413,7 @@ class TestStreamingAndAuth(unittest.TestCase):
 
         # Verify ADMIN_USER_IDS env var grants admin dynamically even without metadata/payload role
         security.clear_user_cache()
-        fake_clerk.users.get_user.return_value = SimpleNamespace(
+        fake_clerk.users.get.return_value = SimpleNamespace(
             first_name="Regular",
             last_name="User",
             username="reg",
@@ -439,13 +441,13 @@ class TestStreamingAndAuth(unittest.TestCase):
             self.assertEqual(client.get("/_auth").status_code, 401)
             self.assertEqual(client.get("/_admin").status_code, 401)
 
-        # Verify TTL expiry triggers fresh get_user call
+        # Verify TTL expiry triggers fresh get call
         security.clear_user_cache()
         fake_clerk.authenticate_request.return_value = SimpleNamespace(
             is_signed_in=True,
             payload={"sub": "user_ttl_test"},
         )
-        fake_clerk.users.get_user.reset_mock()
+        fake_clerk.users.get.reset_mock()
         now = [1000.0]
         with patch.object(security, "clerk_client", fake_clerk), patch.object(
             security.time, "monotonic", side_effect=lambda: now[0]
@@ -455,31 +457,29 @@ class TestStreamingAndAuth(unittest.TestCase):
             client.get("/_auth", headers={"Authorization": "Bearer t1"})
             now[0] += 250.0  # past 300s TTL
             client.get("/_auth", headers={"Authorization": "Bearer t1"})
-        self.assertEqual(fake_clerk.users.get_user.call_count, 2)
+        self.assertEqual(fake_clerk.users.get.call_count, 2)
         self.assertEqual(normalize_user_id("user_ttl_test"), normalize_user_id("user_ttl_test"))
 
     def test_users_and_playlists_routes_support_clerk_ids_and_guest_public_playlists(self):
-        from app.db.repository.base_db import normalize_user_id
         from app.server.router import playlists as playlists_router
         from app.server.router import users as users_router
 
         clerk_id = "user_2clerkTest123"
-        expected_uuid = normalize_user_id(clerk_id)
         song_id = uuid4()
 
         signed_in_client = self._build_client(signed_in=True, role=None, user_id=clerk_id)
         with patch.object(users_router, "get_user_recent_listens", return_value=[str(song_id)]) as mock_hist:
             resp_hist = signed_in_client.post("/api/user/history")
         self.assertEqual(resp_hist.status_code, 200)
-        mock_hist.assert_called_once_with(expected_uuid)
+        mock_hist.assert_called_once_with(clerk_id)
 
         with patch.object(users_router, "toggle_user_like") as mock_like:
             resp_like = signed_in_client.post(f"/api/user/likes/SONG/{song_id}")
-            resp_unlike = signed_in_client.delete(f"/api/user/likes/SONG/{song_id}")
+            resp_unlike = signed_in_client.delete(f"/api/user/likes/song/{song_id}")
         self.assertEqual(resp_like.status_code, 204)
         self.assertEqual(resp_unlike.status_code, 204)
-        self.assertEqual(mock_like.call_args_list[0].args[0], expected_uuid)
-        self.assertEqual(mock_like.call_args_list[1].args[0], expected_uuid)
+        self.assertEqual(mock_like.call_args_list[0].args[0], clerk_id)
+        self.assertEqual(mock_like.call_args_list[1].args[0], clerk_id)
 
         guest_client = self._build_client(signed_in=False)
         with patch.object(
@@ -508,11 +508,11 @@ class TestStreamingAndAuth(unittest.TestCase):
             mock_create.side_effect = _echo
             resp_create = signed_in_client.post(
                 "/api/playlist",
-                json={"user_ids": [str(expected_uuid)], "playlist_name": "Late Night"},
+                json={"playlist_name": "Late Night"},
             )
         self.assertEqual(resp_create.status_code, 201)
         created_arg = mock_create.call_args.args[0]
-        self.assertEqual(created_arg.user_ids, [expected_uuid])
+        self.assertEqual(created_arg.user_ids, [clerk_id])
 
     def test_best_effort_enqueue_missing_detects_ai_artist_and_ignores_errors(self):
         from app.db.schema import Artist, Song, SongMetadata
@@ -646,7 +646,7 @@ class TestStreamingAndAuth(unittest.TestCase):
             playlist_id=pid,
             name="Modal Soul",
             description="Classic album",
-            user_ids=[aid],
+            user_ids=[str(aid)],
             is_album=True,
             public=True,
         )

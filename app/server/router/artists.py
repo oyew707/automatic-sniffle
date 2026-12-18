@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, status, Request, HTTPException
 from app.utils.logger import get_logger
 from fastapi.responses import JSONResponse
-from app.db.repository import (
+from app.db.repository.artist_repo import (
     get_songs_by_artist,
     get_artist,
     get_all_artists_index,
@@ -25,7 +25,8 @@ from app.server.router.songs import serialize_song_for_response
 # Constants
 WD = os.getcwd()
 load_dotenv()
-logger = get_logger(__name__, "info")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 router = APIRouter()
 
 

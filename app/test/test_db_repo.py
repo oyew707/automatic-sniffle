@@ -14,6 +14,7 @@ import os
 from unittest.mock import MagicMock, patch
 from uuid import uuid4, UUID
 import unittest
+import uuid
 from app.db.repository import base_db as repo
 from app.db.repository import artist_repo
 from app.db.repository import playlist_repo
@@ -56,7 +57,7 @@ _PK_COLUMNS = {
     Song.__tablename__: "song_id",
     Embed.__tablename__: "song_id",
     PlaylistSong.__tablename__: "playlist_id",
-    User.__tablename__: "person_id",
+    User.__tablename__: "user_id",
     UserLike.__tablename__: "user_id",
     UserListens.__tablename__: "user_id",
 }
@@ -229,7 +230,12 @@ class BaseRepositoryTestCase(unittest.TestCase):
         -------------------------------------------------------
         """
         playlist_repo.get_playlist.cache_clear()
+        playlist_repo.get_songs_in_playlist.cache_clear()
         artist_repo.get_artist.cache_clear()
+        artist_repo.get_songs_by_artist.cache_clear()
+        song_repo.get_song.cache_clear()
+        user_repo.get_user_liked_songs.cache_clear()
+        user_repo.get_user_liked_playlists.cache_clear()
 
     def track_created_row(self, table_name, row):
         """
@@ -1574,15 +1580,16 @@ class TestUserRepository(BaseRepositoryTestCase):
         self.track_created_row(
             Embed.__tablename__, inserted_song
         )  # Track embedding row for cleanup
+        current_user_id = "user_test_123"
         user_like = UserLike(
-            user_id=USER_ID,
+            user_id= current_user_id,
             target_id=inserted_song.song_id,
             target_type=LikeType.SONG,
         )
 
         # Act: Like the song
         user_repo.toggle_user_like(
-            user_id=user_like.user_id,
+            user_id=current_user_id,
             target_id=user_like.target_id,
             target_type=user_like.target_type,
             should_add=True,
@@ -1590,19 +1597,19 @@ class TestUserRepository(BaseRepositoryTestCase):
         self.track_created_row(UserLike.__tablename__, user_like)
 
         # Assert: Check if the like was added
-        liked_songs = user_repo.get_user_liked_songs(user_id=USER_ID)
+        liked_songs = user_repo.get_user_liked_songs(user_id=user_like.user_id)
         self.assertIn(inserted_song.song_id, liked_songs)
 
         # Act: Unlike the song
         user_repo.toggle_user_like(
-            user_id=user_like.user_id,
+            user_id=current_user_id,
             target_id=user_like.target_id,
             target_type=user_like.target_type,
             should_add=False,
         )
 
         # Assert: Check if the like was removed
-        liked_songs_after_unlike = user_repo.get_user_liked_songs(user_id=USER_ID)
+        liked_songs_after_unlike = user_repo.get_user_liked_songs(user_id=user_like.user_id)
         self.assertNotIn(inserted_song.song_id, liked_songs_after_unlike)
 
     def test_get_liked_items_empty(self):
@@ -1612,8 +1619,8 @@ class TestUserRepository(BaseRepositoryTestCase):
         -------------------------------------------------------
         """
         # Act
-        liked_items = user_repo.get_user_liked_songs(user_id=USER_ID)
-        liked_playlists = user_repo.get_user_liked_playlists(user_id=USER_ID)
+        liked_items = user_repo.get_user_liked_songs(user_id=str(uuid.uuid4()))
+        liked_playlists = user_repo.get_user_liked_playlists(user_id=str(uuid.uuid4()))
 
         # Assert
         self.assertEqual(liked_items, [])
@@ -1645,12 +1652,12 @@ class TestUserRepository(BaseRepositoryTestCase):
         )  # Track embedding row for cleanup
 
         user_like = UserLike(
-            user_id=USER_ID,
+            user_id=str(uuid.uuid4()),
             target_id=inserted_song.song_id,
             target_type=LikeType.SONG,
         )
         user_like_playlist = UserLike(
-            user_id=USER_ID,
+            user_id=user_like.user_id,
             target_id=inserted_album.playlist_id,
             target_type=LikeType.PLAYLIST,
         )
@@ -1663,15 +1670,15 @@ class TestUserRepository(BaseRepositoryTestCase):
             should_add=True,
         )
         self.track_created_row(UserLike.__tablename__, user_like)
-        liked_songs = user_repo.get_user_liked_songs(user_id=USER_ID)
+        liked_songs = user_repo.get_user_liked_songs(user_id=user_like.user_id)
         user_repo.toggle_user_like(
             user_id=user_like_playlist.user_id,
             target_id=user_like_playlist.target_id,
             target_type=user_like_playlist.target_type,
             should_add=True,
         )
-        self.track_created_row(UserLike.__tablename__, user_like)
-        liked_playlists = user_repo.get_user_liked_playlists(user_id=USER_ID)
+        self.track_created_row(UserLike.__tablename__, user_like_playlist)
+        liked_playlists = user_repo.get_user_liked_playlists(user_id=user_like_playlist.user_id)
 
         # Assert
         self.assertEqual(len(liked_songs), 1)
@@ -1699,10 +1706,11 @@ class TestUserRepository(BaseRepositoryTestCase):
         self.track_created_row(
             Embed.__tablename__, inserted_song
         )  # Track embedding row for cleanup
+        current_user_id = str(uuid.uuid4())
 
         # Act: Track the listen
         user_repo.track_user_listen(
-            user_id=USER_ID,
+            user_id=current_user_id,
             user_name="test_user",
             user_full_name="Test User",
             target_id=inserted_song.song_id,
@@ -1711,16 +1719,16 @@ class TestUserRepository(BaseRepositoryTestCase):
         self.track_created_row(
             UserListens.__tablename__,
             UserListens(
-                user_id=USER_ID,
+                user_id=current_user_id,
                 target_id=inserted_song.song_id,
                 target_type=LikeType.SONG,
             ),
         )
-        user = user_repo.get_user(user_id=USER_ID)
+        user = user_repo.get_user(user_id=current_user_id)
         self.track_created_row(User.__tablename__, user)
 
         # Assert: Check if the recent listens were updated
-        recent_listens = user_repo.get_user_recent_listens(user_id=USER_ID)
+        recent_listens = user_repo.get_user_recent_listens(user_id=current_user_id)
 
         self.assertIn(str(inserted_song.song_id), recent_listens)
 

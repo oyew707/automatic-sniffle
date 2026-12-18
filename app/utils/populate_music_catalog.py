@@ -11,11 +11,9 @@ __updated__ = "2026-12-15"
 # Imports
 from datetime import datetime
 import os
-import re
 from uuid import uuid4
 import numpy as np
 import json
-import pandas as pd
 import argparse
 import librosa
 from .lyrics_generator import get_lyrics
@@ -34,7 +32,8 @@ from app.queue.sniffle_tasks import enqueue_missing_tasks_for_song
 from .logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "debug")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 WD = os.getcwd()
 S3_BUCKET_NAME = "music-catalog"
 

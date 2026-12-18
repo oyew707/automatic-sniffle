@@ -19,7 +19,8 @@ from app.db.repository.song_repo import get_all_embeddings
 from app.utils.logger import get_logger
 
 # Constants
-logger = get_logger(__name__, "debug")
+loglevel = os.getenv("LOGLEVEL", "info")
+logger = get_logger(__name__, loglevel)
 MERT_MODEL = "./app/models/audio_embedding_smaller/"
 BATCH_SIZE = 1
 
