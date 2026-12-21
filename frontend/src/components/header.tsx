@@ -85,14 +85,18 @@ export function Header({ onMenuClick, onSelectItem }: HeaderProps) {
   return (
     <header className={`app-header-glass ${searchOpen ? 'header--search-open' : ''}`}>
       {/* Hamburger — mobile only, lives here in the header */}
-      <button className="header__menu-btn" aria-label="Menu" onClick={onMenuClick}>
-        <Menu size={24} />
+      <button type="button" className="header__menu-btn" aria-label="Menu" onClick={onMenuClick}>
+        <Menu size={22} aria-hidden="true" />
       </button>
 
-      <img src={automatic_sniffle_logo} className="header__logo-img" alt="Sniffle Logo" />
-      <div className="header__logo">
-        <span className="header__logo-text">Sniffle</span >
-      </div >
+      <div className="header__brand">
+        <div className="header__logo-badge">
+          <img src={automatic_sniffle_logo} className="header__logo-img" alt="Sniffle Logo" />
+        </div>
+        <div className="header__logo">
+          <span className="header__logo-text">Sniffle</span>
+        </div>
+      </div>
 
       <div className={`header__search ${searchOpen ? 'header__search--open' : ''}`}>
         <Search size={16} className="header__search-icon" />
@@ -143,8 +147,13 @@ export function Header({ onMenuClick, onSelectItem }: HeaderProps) {
 
       {/* Search icon trigger — only visible on mobile when collapsed */}
       {!searchOpen && (
-        <button className="header__search-trigger" onClick={() => setSearchOpen(true)}>
-          <Search size={20} />
+        <button
+          type="button"
+          className="header__search-trigger"
+          aria-label="Open search"
+          onClick={() => setSearchOpen(true)}
+        >
+          <Search size={20} aria-hidden="true" />
         </button>
       )}
 

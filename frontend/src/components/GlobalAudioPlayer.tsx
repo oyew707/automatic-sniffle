@@ -123,6 +123,8 @@ export function GlobalAudioPlayer() {
     const generationMood = metadata?.generation_mood ?? currentTrack.meta?.generation_mood ?? null;
     const primaryArtistId = currentTrack.artist_ids?.[0] ?? null;
     const artistLabel = currentTrack.artist_names?.join(', ') ?? '';
+    const resolvedCover = coverUrl || currentTrack.meta?.cover_art || currentTrack.cover_art || null;
+    const liked = isLiked(currentTrack.song_id, 'song');
 
     const handleOpenArtist = (artistId: string) => {
         setActivePage({ kind: 'artist', id: artistId });
@@ -140,7 +142,7 @@ export function GlobalAudioPlayer() {
                     <motion.div
                         key="ambient"
                         className="fp-ambient"
-                        style={{ backgroundImage: `url(${coverUrl})` }}
+                        style={resolvedCover ? { backgroundImage: `url(${resolvedCover})` } : undefined}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
@@ -149,9 +151,8 @@ export function GlobalAudioPlayer() {
             </AnimatePresence>
 
             <motion.div
-                className={playerOpen ? "fp-glass" : ""}
-                style={!playerOpen ? { display: 'contents' } : {}}
-                layout
+                className={playerOpen ? "fp-glass" : "mini-player__inner"}
+                layout={playerOpen}
             >
                 <AnimatePresence>
                     {playerOpen && (
@@ -162,20 +163,29 @@ export function GlobalAudioPlayer() {
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -10 }}
                         >
-                            <button className="fp-icon-btn" onClick={() => setPlayerOpen(false)}>
-                                <ChevronDown size={22} />
+                            <button
+                                type="button"
+                                className="fp-icon-btn"
+                                aria-label="Minimize player"
+                                onClick={() => setPlayerOpen(false)}
+                            >
+                                <ChevronDown size={22} aria-hidden="true" />
                             </button>
                             <span className="fp-topbar__title">Now Playing</span>
-                            <button className="fp-icon-btn" onClick={() => { setQueueOpen(true); setPlayerOpen(false); }}>
-                                <ListMusic size={22} />
+                            <button
+                                type="button"
+                                className="fp-icon-btn"
+                                aria-label="Open queue"
+                                onClick={() => { setQueueOpen(true); setPlayerOpen(false); }}
+                            >
+                                <ListMusic size={22} aria-hidden="true" />
                             </button>
                         </motion.div>
                     )}
                 </AnimatePresence>
 
                 <div
-                    className={playerOpen ? "fp-body" : ""}
-                    style={!playerOpen ? { display: 'contents' } : {}}
+                    className={playerOpen ? "fp-body" : "mini-player__content"}
                 >
                     <AnimatePresence mode="wait">
                         {playerOpen ? (
@@ -188,11 +198,11 @@ export function GlobalAudioPlayer() {
                             >
                                 <motion.div
                                     className="fp-art-wrap"
-                                    animate={{ scale: isPlaying ? 1 : 0.92 }}
-                                    transition={{ type: 'spring', stiffness: 200, damping: 20 }}
+                                    animate={{ scale: isPlaying ? 1 : 0.94 }}
+                                    transition={{ type: 'spring', stiffness: 220, damping: 24 }}
                                 >
-                                    {coverUrl
-                                        ? <img src={coverUrl} alt={currentTrack.title} className="fp-art" />
+                                    {resolvedCover
+                                        ? <img src={resolvedCover} alt={currentTrack.title} className="fp-art" />
                                         : <div className="fp-art fp-art--placeholder">♪</div>
                                     }
                                 </motion.div>
@@ -224,11 +234,13 @@ export function GlobalAudioPlayer() {
                                             )}
                                         </div>
                                         <motion.button
-                                            className={`fp-like-btn ${isLiked(currentTrack.song_id, 'song') ? 'fp-like-btn--active' : ''}`}
+                                            type="button"
+                                            className={`fp-like-btn ${liked ? 'fp-like-btn--active' : ''}`}
+                                            aria-label={liked ? 'Unlike track' : 'Like track'}
                                             onClick={() => toggleLike(authToken, currentTrack.song_id, 'song')}
-                                            whileTap={{ scale: 0.8 }}
+                                            whileTap={{ scale: 0.86 }}
                                         >
-                                            <Heart size={22} fill={isLiked(currentTrack.song_id, 'song') ? 'currentColor' : 'none'} />
+                                            <Heart size={22} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
                                         </motion.button>
                                     </div>
                                     {metadata?.description && (
@@ -237,6 +249,7 @@ export function GlobalAudioPlayer() {
                                                 {metadata.description}
                                             </p>
                                             <button
+                                                type="button"
                                                 onClick={() => setIsExpanded(!isExpanded)}
                                                 className="fp-meta__toggle-btn"
                                             >
@@ -244,7 +257,7 @@ export function GlobalAudioPlayer() {
                                             </button>
                                         </div>
                                     )}
-                                    {metadata?.genres && (
+                                    {metadata?.genres && metadata.genres.length > 0 && (
                                         <p className="fp-meta__tags">
                                             {metadata.genres.join(' · ')} · {metadata.explicit ? 'Explicit' : 'Clean'}
                                         </p>
@@ -254,23 +267,60 @@ export function GlobalAudioPlayer() {
                         ) : (
                             <motion.div
                                 key="mini-info"
-                                initial={{ opacity: 0, y: 10 }}
+                                initial={{ opacity: 0, y: 6 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -10 }}
-                                className="mini-player__info"
-                                onClick={() => setPlayerOpen(true)}
+                                exit={{ opacity: 0, y: -6 }}
+                                className="mini-player__header"
                             >
-                                <ChevronUp size={18} className="mini-player__expand" />
-                                <div>
-                                    <div className="fp-meta__title-row">
-                                        <p className="mini-player__title">{currentTrack.title}</p>
-                                        {isAiTrack && (
-                                            <span className="ai-badge ai-badge--compact" title="Generated by Sniffle AI">
-                                                <Sparkles size={11} aria-hidden="true" /> AI
-                                            </span>
-                                        )}
+                                <button
+                                    type="button"
+                                    className="mini-player__info"
+                                    onClick={() => setPlayerOpen(true)}
+                                    aria-label={`Open full player for ${currentTrack.title}`}
+                                >
+                                    {resolvedCover ? (
+                                        <img
+                                            src={resolvedCover}
+                                            alt={currentTrack.title}
+                                            className="mini-player__thumb"
+                                        />
+                                    ) : (
+                                        <div className="mini-player__thumb mini-player__thumb--placeholder" aria-hidden="true">
+                                            ♪
+                                        </div>
+                                    )}
+                                    <div className="mini-player__track">
+                                        <div className="mini-player__title-row">
+                                            <p className="mini-player__title">{currentTrack.title}</p>
+                                            {isAiTrack && (
+                                                <span className="ai-badge ai-badge--compact" title="Generated by Sniffle AI">
+                                                    <Sparkles size={11} aria-hidden="true" /> AI
+                                                </span>
+                                            )}
+                                        </div>
+                                        {artistLabel && <p className="mini-player__artist">{artistLabel}</p>}
                                     </div>
-                                    <p className="mini-player__artist">{artistLabel}</p>
+                                    <ChevronUp size={16} className="mini-player__expand" aria-hidden="true" />
+                                </button>
+
+                                <div className="mini-player__mobile-actions">
+                                    <motion.button
+                                        type="button"
+                                        className={`fp-like-btn ${liked ? 'fp-like-btn--active' : ''}`}
+                                        aria-label={liked ? 'Unlike track' : 'Like track'}
+                                        onClick={() => toggleLike(authToken, currentTrack.song_id, 'song')}
+                                        whileTap={{ scale: 0.86 }}
+                                    >
+                                        <Heart size={18} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
+                                    </motion.button>
+                                    <button
+                                        type="button"
+                                        className="fp-icon-btn"
+                                        aria-label="Open queue"
+                                        onClick={() => setQueueOpen(true)}
+                                    >
+                                        <ListMusic size={18} aria-hidden="true" />
+                                    </button>
                                 </div>
                             </motion.div>
                         )}
@@ -282,6 +332,8 @@ export function GlobalAudioPlayer() {
                         autoPlay
                         autoPlayAfterSrcChange
                         showSkipControls
+                        showJumpControls
+                        progressJumpSteps={{ backward: 10000, forward: 10000 }}
                         onClickPrevious={playPrevious}
                         onClickNext={playNext}
                         onEnded={playNext}
@@ -308,10 +360,11 @@ export function GlobalAudioPlayer() {
                                 className="fp-lyrics-section"
                             >
                                 <button
+                                    type="button"
                                     className={`fp-lyrics-toggle ${lyricsVisible ? 'fp-lyrics-toggle--active' : ''}`}
                                     onClick={() => setLyricsVisible(!lyricsVisible)}
                                 >
-                                    <Mic2 size={16} />
+                                    <Mic2 size={16} aria-hidden="true" />
                                     {lyricsVisible ? 'Hide Lyrics' : 'Show Lyrics'}
                                 </button>
 
@@ -355,17 +408,25 @@ export function GlobalAudioPlayer() {
                                 </AnimatePresence>
                             </motion.div>
                         ) : (
-                            <motion.button
-                                key="mini-like"
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                className={`fp-like-btn ${isLiked(currentTrack.song_id, 'song') ? 'fp-like-btn--active' : ''}`}
-                                onClick={() => toggleLike(authToken, currentTrack.song_id, 'song')}
-                                whileTap={{ scale: 0.8 }}
-                            >
-                                <Heart size={18} fill={isLiked(currentTrack.song_id, 'song') ? 'currentColor' : 'none'} />
-                            </motion.button>
+                            <div key="mini-actions" className="mini-player__desktop-actions">
+                                <motion.button
+                                    type="button"
+                                    className={`fp-like-btn ${liked ? 'fp-like-btn--active' : ''}`}
+                                    aria-label={liked ? 'Unlike track' : 'Like track'}
+                                    onClick={() => toggleLike(authToken, currentTrack.song_id, 'song')}
+                                    whileTap={{ scale: 0.86 }}
+                                >
+                                    <Heart size={18} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
+                                </motion.button>
+                                <button
+                                    type="button"
+                                    className="fp-icon-btn"
+                                    aria-label="Open queue"
+                                    onClick={() => setQueueOpen(true)}
+                                >
+                                    <ListMusic size={18} aria-hidden="true" />
+                                </button>
+                            </div>
                         )}
                     </AnimatePresence>
                 </div>

@@ -45,6 +45,8 @@ export interface PlaylistIndexEntry {
   playlist_id: string;
   name: string;
   user_ids: string[];
+  cover_art?: string | null;
+  is_album?: boolean;
 }
 export interface Playlist extends PlaylistIndexEntry {
   description: string;

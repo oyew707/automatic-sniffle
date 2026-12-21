@@ -99,10 +99,10 @@ function ActiveView() {
     <AnimatePresence mode="wait">
       <motion.div
         key={activePage.view}
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -12 }}
-        transition={{ duration: 0.2 }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.14 }}
       >
         {views[activePage.view]}
       </motion.div>

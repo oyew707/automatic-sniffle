@@ -332,11 +332,19 @@ export function mockGetSongMetadata(songId: string): SongMetadata {
  * -------------------------------------------------------
  */
 export function mockGetPlaylistIndex(): PlaylistIndexEntry[] {
-  return MOCK_PLAYLISTS.map((p) => ({
-    playlist_id: p.playlist_id,
-    name: p.name,
-    user_ids: p.user_ids,
-  }));
+  return MOCK_PLAYLISTS.map((p) => {
+    const playlistSongs = mockGetPlaylistSongs(p.playlist_id);
+    const firstCover = playlistSongs.find((s) => s.meta?.cover_art || s.cover_art)?.meta?.cover_art
+      ?? playlistSongs.find((s) => s.cover_art)?.cover_art
+      ?? null;
+    return {
+      playlist_id: p.playlist_id,
+      name: p.name,
+      user_ids: p.user_ids,
+      is_album: p.is_album,
+      cover_art: p.cover_art ?? firstCover,
+    };
+  });
 }
 
 /**

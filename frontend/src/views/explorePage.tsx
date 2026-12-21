@@ -12,7 +12,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { motion } from 'framer-motion';
-import { Sparkles, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
+import { Sparkles, CheckCircle2, AlertCircle, ArrowRight, Music, User } from 'lucide-react';
 import { generateSong, getTrendingItems } from '../api';
 import { USE_MOCK_DATA } from '../env';
 import { usePlayerStore } from '../store/playerStore';
@@ -39,10 +39,10 @@ const DURATION_OPTIONS: Array<{ label: string; value: number | null }> = [
 ];
 
 const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  show: { opacity: 1, y: 0, transition: { staggerChildren: 0.06 } },
+  hidden: { opacity: 0, y: 12 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.18, staggerChildren: 0.04 } },
 };
-const item = { hidden: { opacity: 0, y: 24 }, show: { opacity: 1, y: 0 } };
+const item = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } };
 
 interface InputProps {
   onSelectItem?: (item: HeaderItem) => void;
@@ -146,16 +146,25 @@ export function ExplorePage({ onSelectItem }: InputProps = {}) {
           <div className="charts-col">
             <h3 className="charts-col__title">Top Songs</h3>
             <div className="trending-list">
-              {trendingSongs.map((song) => (
+              {trendingSongs.map((song, idx) => (
                 <div
                   key={song.id}
                   className="trending-item"
                   onClick={() => onSelectItem?.({ id: song.id, name: song.name, type: 'songs' })}
                 >
-                  {song.cover_art && <img src={song.cover_art} alt={song.name} className="trending-item__image" />}
+                  <span className="trending-item__rank">{idx + 1}</span>
+                  {song.cover_art ? (
+                    <img src={song.cover_art} alt={song.name} className="trending-item__image" loading="lazy" />
+                  ) : (
+                    <div className="trending-item__image trending-item__image--placeholder" aria-hidden="true">
+                      <Music size={16} />
+                    </div>
+                  )}
                   <div className="trending-item__info">
                     <span className="trending-item__name">{song.name}</span>
-                    <span className="trending-item__count">{song.count} plays</span>
+                    <span className="trending-item__count">
+                      {song.count.toLocaleString()} {song.count === 1 ? 'play' : 'plays'}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -165,16 +174,33 @@ export function ExplorePage({ onSelectItem }: InputProps = {}) {
           <div className="charts-col">
             <h3 className="charts-col__title">Top Artists</h3>
             <div className="trending-list">
-              {trendingArtists.map((artist) => (
+              {trendingArtists.map((artist, idx) => (
                 <div
                   key={artist.id}
                   className="trending-item"
                   onClick={() => onSelectItem?.({ id: artist.id, name: artist.name, type: 'artists' })}
                 >
-                  {artist.cover_art && <img src={artist.cover_art} alt={artist.name} className="trending-item__image" />}
+                  <span className="trending-item__rank">{idx + 1}</span>
+                  {artist.cover_art ? (
+                    <img
+                      src={artist.cover_art}
+                      alt={artist.name}
+                      className="trending-item__image trending-item__image--round"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div
+                      className="trending-item__image trending-item__image--round trending-item__image--placeholder"
+                      aria-hidden="true"
+                    >
+                      <User size={16} />
+                    </div>
+                  )}
                   <div className="trending-item__info">
                     <span className="trending-item__name">{artist.name}</span>
-                    <span className="trending-item__count">{artist.count} listeners</span>
+                    <span className="trending-item__count">
+                      {artist.count.toLocaleString()} {artist.count === 1 ? 'listen' : 'listens'}
+                    </span>
                   </div>
                 </div>
               ))}
