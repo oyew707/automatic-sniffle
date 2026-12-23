@@ -4,24 +4,27 @@
  * -------------------------------------------------------
  * Author:  Einstein Oyewole
  * Email:   eo2233@nyu.edu
+ * __updated__ = "2026-12-21"
  * -------------------------------------------------------
  */
 
 // Imports
 import { motion } from 'framer-motion';
 import { useAuth, useUser } from '@clerk/clerk-react';
+import { Play, Music } from 'lucide-react';
 import { usePlayerStore } from '../store/playerStore';
 import type { Song, TrendingResponse } from '../types';
 import { useEffect, useState } from 'react';
 import { getTrendingItems } from '../api';
+import { getSongCoverArt } from '../utils/coverArt';
 import type { HeaderItem } from '../components/header';
 
 // Constants
 const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  show: { opacity: 1, y: 0, transition: { staggerChildren: 0.07 } },
+  hidden: { opacity: 0, y: 12 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.18, staggerChildren: 0.05 } },
 };
-const item = { hidden: { opacity: 0, y: 24 }, show: { opacity: 1, y: 0 } };
+const item = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } };
 
 interface InputProps {
   onSelectItem: (item: HeaderItem) => void;
@@ -55,13 +58,12 @@ export function HomePage({ onSelectItem }: InputProps) {
   const [trendingSongs, setTrendingSongs] = useState<TrendingResponse[]>([]);
   const { getToken } = useAuth();
 
-  // Fetch recently played songs 
+  // Fetch recently played songs
   useEffect(() => {
     getToken().then((authToken) => {
-      fetchRecentlyPlayed(authToken, 5);
+      fetchRecentlyPlayed(authToken, 8);
     });
-    getTrendingItems("song", 5).then((trending) => {
-      console.log('Trending songs:', trending);
+    getTrendingItems("song", 8).then((trending) => {
       setTrendingSongs(trending);
     }).catch((error) => {
       console.error('Error fetching trending songs:', error);
@@ -78,54 +80,92 @@ export function HomePage({ onSelectItem }: InputProps) {
       {/* Hero */}
       <motion.section className="home-hero" variants={item}>
         <h1 className="home-hero__greeting">
-          {greeting()}{user?.firstName ? `, ${user.firstName}` : ''} 👋
+          {greeting()}{user?.firstName ? `, ${user.firstName}` : ''}
         </h1>
-        <p className="home-hero__sub">What do you want to listen to today?</p>
+        <p className="home-hero__sub">Pick up where you left off or explore what is spinning now.</p>
       </motion.section>
 
       {/* Recently Played */}
       {recentlyPlayed.length > 0 && (
         <motion.section className="home-section" variants={item}>
-          <h2 className="section-title">Recently Played</h2>
-          <div className="cards-scroll">
-            {recentlyPlayed.map((song: Song) => (
-              <motion.div
-                key={song.song_id}
-                className="album-card"
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={() => onSelectItem({id: song.song_id, name: song.title, type: 'songs'})}
-              >
-                {song.meta.cover_art
-                  ? <img src={song.meta.cover_art} alt={song.title} className="album-card__art" />
-                  : <div className="album-card__art album-card__art--placeholder">♪</div>}
-                <p className="album-card__title">{song.title}</p>
-                <p className="album-card__sub">{song.artist_names?.join(', ')}</p>
-              </motion.div>
-            ))}
+          <div className="section-bar">
+            <div className="section-bar__left">
+              <h2 className="section-bar__title">Recently Played</h2>
+            </div>
+          </div>
+          <div className="media-grid media-grid--rail-mobile">
+            {recentlyPlayed.map((song: Song) => {
+              const cover = getSongCoverArt(song);
+              return (
+                <motion.div
+                  key={song.song_id}
+                  className="media-card"
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => onSelectItem({ id: song.song_id, name: song.title, type: 'songs' })}
+                >
+                  <div className="media-card__art-wrap">
+                    {cover ? (
+                      <img src={cover} alt={song.title} className="media-card__art" loading="lazy" />
+                    ) : (
+                      <div className="media-card__art media-card__art--placeholder" aria-hidden="true">
+                        <Music size={28} />
+                      </div>
+                    )}
+                    <span className="media-card__play-badge" aria-hidden="true">
+                      <Play size={16} fill="currentColor" />
+                    </span>
+                  </div>
+                  <div className="media-card__body">
+                    <p className="media-card__title" title={song.title}>{song.title}</p>
+                    <p className="media-card__sub">{song.artist_names?.join(', ') || 'Unknown Artist'}</p>
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
         </motion.section>
       )}
 
-      {/* Trending placeholder — wire to a /api/trending endpoint when ready */}
+      {/* Trending Now */}
       <motion.section className="home-section" variants={item}>
-        <h2 className="section-title">Trending Now</h2>
-        <div className="cards-scroll">
+        <div className="section-bar">
+          <div className="section-bar__left">
+            <h2 className="section-bar__title">Trending Now</h2>
+          </div>
+        </div>
+        {trendingSongs.length > 0 ? (
+          <div className="media-grid media-grid--rail-mobile">
             {trendingSongs.map((song: TrendingResponse) => (
               <motion.div
                 key={song.id}
-                className="album-card"
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={() => onSelectItem({id: song.id, name: song.name, type: 'songs'})}
+                className="media-card"
+                whileTap={{ scale: 0.98 }}
+                onClick={() => onSelectItem({ id: song.id, name: song.name, type: 'songs' })}
               >
-                {song.cover_art
-                  ? <img src={song.cover_art} alt={song.name} className="album-card__art" />
-                  : <div className="album-card__art album-card__art--placeholder">♪</div>}
-                <p className="album-card__title">{song.name}</p>
+                <div className="media-card__art-wrap">
+                  {song.cover_art ? (
+                    <img src={song.cover_art} alt={song.name} className="media-card__art" loading="lazy" />
+                  ) : (
+                    <div className="media-card__art media-card__art--placeholder" aria-hidden="true">
+                      <Music size={28} />
+                    </div>
+                  )}
+                  <span className="media-card__play-badge" aria-hidden="true">
+                    <Play size={16} fill="currentColor" />
+                  </span>
+                </div>
+                <div className="media-card__body">
+                  <p className="media-card__title" title={song.name}>{song.name}</p>
+                  <p className="media-card__sub">
+                    {song.count.toLocaleString()} {song.count === 1 ? 'play' : 'plays'}
+                  </p>
+                </div>
               </motion.div>
             ))}
           </div>
+        ) : (
+          <p className="section-placeholder">No trending tracks yet.</p>
+        )}
       </motion.section>
     </motion.div>
   );

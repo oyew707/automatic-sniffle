@@ -35,6 +35,31 @@ logger = get_logger(__name__, loglevel)
 register_uuid()
 PLAYLIST_CACHE_TTL_SECONDS = 30.0
 
+_PLAYLIST_COVER_ART_SQL = """
+    COALESCE(
+        NULLIF(p.cover_art, ''),
+        CASE
+            WHEN p.is_album THEN (
+                SELECT NULLIF(s.meta->>'cover_art', '')
+                FROM songs s
+                WHERE s.meta->>'album' = p.playlist_id::text
+                  AND NULLIF(s.meta->>'cover_art', '') IS NOT NULL
+                ORDER BY s.created_at ASC
+                LIMIT 1
+            )
+            ELSE (
+                SELECT NULLIF(s.meta->>'cover_art', '')
+                FROM playlist_songs ps
+                JOIN songs s ON ps.song_id = s.song_id
+                WHERE ps.playlist_id = p.playlist_id
+                  AND NULLIF(s.meta->>'cover_art', '') IS NOT NULL
+                ORDER BY ps.position ASC
+                LIMIT 1
+            )
+        END
+    ) AS cover_art
+"""
+
 
 @ttl_cache(maxsize=512, ttl=PLAYLIST_CACHE_TTL_SECONDS)
 def get_playlist(
@@ -95,11 +120,23 @@ def get_playlist_db(
 
     if playlist_id:
         playlist_id = normalize_uuid(playlist_id)
-        query = "SELECT * FROM playlists WHERE playlist_id = %(playlist_id)s"
+        query = f"""
+            SELECT p.playlist_id, p.name, p.description, p.user_ids, p.is_album,
+                   p.created_at, p.updated_at, p.public,
+                   {_PLAYLIST_COVER_ART_SQL}
+            FROM playlists p
+            WHERE p.playlist_id = %(playlist_id)s
+        """
         params = {"playlist_id": playlist_id}
     else:
         playlist_name = normalize_text(playlist_name)
-        query = "SELECT * FROM playlists WHERE name = %(playlist_name)s"
+        query = f"""
+            SELECT p.playlist_id, p.name, p.description, p.user_ids, p.is_album,
+                   p.created_at, p.updated_at, p.public,
+                   {_PLAYLIST_COVER_ART_SQL}
+            FROM playlists p
+            WHERE p.name = %(playlist_name)s
+        """
         params = {"playlist_name": playlist_name}
     logger.debug(f"Fetching playlist with query: {query} and params: {params}")
     row = fetch_one(query, params)
@@ -183,15 +220,22 @@ def get_all_playlists_index(user_id: str, user_role: str) -> list[dict[str, Any]
     """
     if user_role != "admin":
         rows = fetch_all(
-            """
-            SELECT playlist_id, name, user_ids 
-            FROM playlists 
-            WHERE public = TRUE OR %(user_id)s = ANY(user_ids)
+            f"""
+            SELECT p.playlist_id, p.name, p.user_ids, p.is_album,
+                   {_PLAYLIST_COVER_ART_SQL}
+            FROM playlists p
+            WHERE p.public = TRUE OR %(user_id)s = ANY(p.user_ids)
             """,
             {"user_id": user_id},
         )
     else:
-        rows = fetch_all("SELECT playlist_id, name, user_ids FROM playlists")
+        rows = fetch_all(
+            f"""
+            SELECT p.playlist_id, p.name, p.user_ids, p.is_album,
+                   {_PLAYLIST_COVER_ART_SQL}
+            FROM playlists p
+            """
+        )
     return rows if rows else []
 
 
@@ -611,19 +655,28 @@ def get_trending_playlists(limit: int = 10) -> list[dict[str, Any]]:
     -------------------------------------------------------
     """
     query = f"""
-        SELECT 
-            p.playlist_id AS id, 
-            ANY_VALUE(p.name) AS name, 
-            SUM(ul.listen_count) AS count, 
-            ANY_VALUE(p.cover_art) AS cover_art
-        FROM {Playlist.__tablename__} p
-        INNER JOIN {UserListens.__tablename__} ul 
-            ON p.playlist_id = ul.target_id
-            AND ul.target_type = %(target_type)s
-        WHERE p.public = TRUE
-        GROUP BY p.playlist_id
-        ORDER BY count DESC
-        LIMIT %(limit)s
+        WITH ranked_playlists AS (
+            SELECT
+                p.playlist_id,
+                SUM(ul.listen_count) AS count
+            FROM {Playlist.__tablename__} p
+            INNER JOIN {UserListens.__tablename__} ul
+                ON p.playlist_id = ul.target_id
+                AND ul.target_type = %(target_type)s
+            WHERE p.public = TRUE
+            GROUP BY p.playlist_id
+            ORDER BY count DESC
+            LIMIT %(limit)s
+        )
+        SELECT
+            p.playlist_id AS id,
+            p.name,
+            rp.count,
+            {_PLAYLIST_COVER_ART_SQL}
+        FROM ranked_playlists rp
+        JOIN {Playlist.__tablename__} p
+            ON p.playlist_id = rp.playlist_id
+        ORDER BY rp.count DESC
     """
     params = {"limit": limit, "target_type": LikeType.PLAYLIST}
     rows = fetch_all(query, params)

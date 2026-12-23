@@ -10,11 +10,12 @@
 
 // Imports
 import { motion } from 'framer-motion';
-import { Heart, Sparkles } from 'lucide-react';
+import { Heart, Sparkles, Volume2 } from 'lucide-react';
 import { usePlayerStore } from '../store/playerStore';
 import type { PlaySource } from '../store/playerStore';
 import { isAiGeneratedSong } from '../types';
 import type { Song } from '../types';
+import { getSongCoverArt } from '../utils/coverArt';
 import { useAuth } from '@clerk/clerk-react';
 import { useEffect, useState } from 'react';
 
@@ -49,11 +50,14 @@ function formatDuration(seconds: number): string {
  * -------------------------------------------------------
  */
 export function SongRow({ song, index, source, allSongs }: SongRowProps) {
-  const { playSong, toggleLike, isLiked } = usePlayerStore();
+  const { currentTrack, isPlaying, playSong, toggleLike, isLiked } = usePlayerStore();
   const { getToken } = useAuth();
   const [authToken, setAuthToken] = useState<string | null>(null);
   const queue = allSongs.slice(index + 1);
   const liked = isLiked(song.song_id, 'song');
+  const isCurrent = currentTrack?.song_id === song.song_id;
+  const coverArt = getSongCoverArt(song);
+  const durationSeconds = song.meta?.duration ?? song.duration;
 
   useEffect(() => {
     getToken().then((token) => {
@@ -63,13 +67,20 @@ export function SongRow({ song, index, source, allSongs }: SongRowProps) {
 
   return (
     <motion.li
-      className="song-row"
+      className={`song-row ${isCurrent ? 'song-row--active' : ''}`}
       whileHover="hovered"
       onClick={() => playSong(song, source, queue)}
     >
-      {song.meta?.cover_art
-        ? <img src={song.meta.cover_art} alt={song.title} className="song-row__thumb" />
-        : <div className="song-row__thumb song-row__thumb--placeholder">♪</div>
+      <span className="song-row__index" aria-hidden="true">
+        {isCurrent ? (
+          <Volume2 size={14} className={isPlaying ? 'song-row__eq' : ''} />
+        ) : (
+          index + 1
+        )}
+      </span>
+      {coverArt
+        ? <img src={coverArt} alt={song.title} className="song-row__thumb" loading="lazy" />
+        : <div className="song-row__thumb song-row__thumb--placeholder" aria-hidden="true">♪</div>
       }
       <div className="song-row__center">
         <span className="song-row__title-row">
@@ -88,17 +99,18 @@ export function SongRow({ song, index, source, allSongs }: SongRowProps) {
         </span>
       </div>
       <motion.button
+        type="button"
         className={`song-row__like ${liked ? 'song-row__like--active' : ''}`}
         variants={{ hovered: { opacity: 1 } }}
-        initial={{ opacity: 0 }}
+        initial={{ opacity: liked ? 1 : 0 }}
         onClick={(e) => { e.stopPropagation(); toggleLike(authToken, song.song_id, 'song'); }}
-        whileTap={{ scale: 0.8 }}
+        whileTap={{ scale: 0.85 }}
         aria-label={liked ? 'Unlike' : 'Like'}
       >
-        <Heart size={15} fill={liked ? 'currentColor' : 'none'} />
+        <Heart size={15} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
       </motion.button>
       <span className="song-row__duration">
-        {song.meta?.duration ? formatDuration(song.meta.duration) : '—'}
+        {durationSeconds ? formatDuration(durationSeconds) : '—'}
       </span>
     </motion.li>
   );

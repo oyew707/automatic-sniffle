@@ -1,25 +1,39 @@
 /**
  * -------------------------------------------------------
- * Library View — Playlists / Liked Songs / Liked Playlists
+ * Library View — Playlists / Liked Songs / Liked Playlists / Generated
  * -------------------------------------------------------
  * Author:  Einstein Oyewole
  * Email:   eo2233@nyu.edu
- * __updated__ = "2026-12-15"
+ * __updated__ = "2026-12-21"
  * -------------------------------------------------------
  */
 
 // Imports
 import { useAuth, SignedIn, SignedOut } from "@clerk/clerk-react";
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Sparkles, Clock, AlertCircle, RefreshCw } from 'lucide-react';
+import {
+  Plus,
+  Trash2,
+  Sparkles,
+  Clock,
+  AlertCircle,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  Play,
+  Disc3,
+  Music,
+  Search,
+} from 'lucide-react';
 import { usePlayerStore, type LibraryTab } from '../store/playerStore';
 import {
   getPlaylistIndex, createPlaylist, deletePlaylist,
-  getSong, getPlaylist, getGeneratedFeed,
+  getSong, getPlaylist, getPlaylistSongs, getGeneratedFeed,
 } from '../api';
 import { USE_MOCK_DATA } from '../env';
 import { SongRow } from '../components/songRow';
+import { getSongCoverArt, resolvePlaylistCoverArt } from '../utils/coverArt';
 import type { GeneratedJob, PlaylistIndexEntry, Song } from '../types';
 import type { HeaderItem } from '../components/header';
 
@@ -30,6 +44,9 @@ const TABS: { key: LibraryTab; label: string }[] = [
   { key: 'liked-playlists', label: 'Liked Playlists' },
   { key: 'generated',       label: 'Generated' },
 ];
+
+const INITIAL_GRID_COUNT = 12;
+const INITIAL_LIST_COUNT = 10;
 
 interface InputProps {
   onSelectItem?: (item: HeaderItem) => void;
@@ -51,14 +68,18 @@ export function LibraryPage({ onSelectItem }: InputProps = {}) {
       className="view library-view"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
+      transition={{ duration: 0.16 }}
     >
-      <h1 className="section-title" style={{ fontSize: '1.75rem', marginBottom: '1.5rem' }}>
-        Your Library
-      </h1>
-      <div className="lib-tabs">
+      <header className="page-header">
+        <h1 className="page-title">Your Library</h1>
+      </header>
+      <div className="lib-tabs" role="tablist" aria-label="Library sections">
         {TABS.map((t) => (
           <button
             key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={libraryTab === t.key}
             className={`lib-tab ${libraryTab === t.key ? 'lib-tab--active' : ''}`}
             onClick={() => setLibraryTab(t.key)}
           >
@@ -83,10 +104,10 @@ export function LibraryPage({ onSelectItem }: InputProps = {}) {
             <AnimatePresence mode="wait">
               <motion.div
                 key={libraryTab}
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.2 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.14 }}
               >
                 {libraryTab === 'playlists'       && <PlaylistsPanel onSelectItem={onSelectItem} />}
                 {libraryTab === 'liked'           && <LikedSongsPanel onSelectItem={onSelectItem} />}
@@ -108,7 +129,7 @@ export function LibraryPage({ onSelectItem }: InputProps = {}) {
 
 /**
  * -------------------------------------------------------
- * Playlists Panel
+ * Playlists Panel — Wrapping grid with collapse & show-more controls
  * -------------------------------------------------------
  * @param onSelectItem - Function to handle item selection
  * @returns JSX.Element representing the playlists panel
@@ -116,12 +137,65 @@ export function LibraryPage({ onSelectItem }: InputProps = {}) {
  */
 function PlaylistsPanel({ onSelectItem }: InputProps) {
   const [playlists, setPlaylists] = useState<PlaylistIndexEntry[]>([]);
+  const [fallbackCovers, setFallbackCovers] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
+  const [filterQuery, setFilterQuery] = useState('');
+  const [sectionCollapsed, setSectionCollapsed] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const { getToken } = useAuth();
 
-  const reload = () => getToken().then((t) => getPlaylistIndex(t ?? '')).then(setPlaylists).catch(console.error);
-  useEffect(() => { reload(); }, []);
+  const reload = useCallback(() => {
+    getToken()
+      .then((t) => getPlaylistIndex(t ?? ''))
+      .then(setPlaylists)
+      .catch(console.error);
+  }, [getToken]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const filteredPlaylists = useMemo(() => {
+    const q = filterQuery.trim().toLowerCase();
+    if (!q) return playlists;
+    return playlists.filter((p) => p.name.toLowerCase().includes(q));
+  }, [playlists, filterQuery]);
+
+  const visiblePlaylists = useMemo(() => {
+    if (showAll || filterQuery.trim().length > 0) return filteredPlaylists;
+    return filteredPlaylists.slice(0, INITIAL_GRID_COUNT);
+  }, [filteredPlaylists, showAll, filterQuery]);
+
+  // Fallback cover resolution from first song if index entry omitted cover_art
+  useEffect(() => {
+    if (typeof getPlaylistSongs !== 'function' || visiblePlaylists.length === 0) return;
+    const missing = visiblePlaylists.filter(
+      (p) => !p.cover_art && !fallbackCovers[p.playlist_id],
+    );
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    getToken().then(async (token) => {
+      const updates: Record<string, string> = {};
+      await Promise.all(
+        missing.slice(0, 12).map(async (pl) => {
+          try {
+            const songs = await getPlaylistSongs(pl.playlist_id, token ?? undefined);
+            const cover = resolvePlaylistCoverArt(pl, songs);
+            if (cover) updates[pl.playlist_id] = cover;
+          } catch {
+            // Ignore individual playlist cover lookup errors
+          }
+        }),
+      );
+      if (!cancelled && Object.keys(updates).length > 0) {
+        setFallbackCovers((prev) => ({ ...prev, ...updates }));
+      }
+    }).catch(() => {});
+
+    return () => { cancelled = true; };
+  }, [visiblePlaylists, fallbackCovers, getToken]);
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
@@ -131,7 +205,8 @@ function PlaylistsPanel({ onSelectItem }: InputProps) {
       return;
     }
     await createPlaylist({ playlist_name: newName.trim(), description: '', public: false }, token);
-    setNewName(''); setCreating(false);
+    setNewName('');
+    setCreating(false);
     reload();
   };
 
@@ -146,48 +221,137 @@ function PlaylistsPanel({ onSelectItem }: InputProps) {
     reload();
   };
 
+  const hasMore = !filterQuery.trim() && filteredPlaylists.length > INITIAL_GRID_COUNT;
+
   return (
     <div className="lib-panel">
-      <div className="lib-panel__actions">
-        {creating ? (
-          <div className="lib-create-row">
+      <div className="lib-toolbar">
+        <div className="lib-panel__actions">
+          {creating ? (
+            <div className="lib-create-row">
+              <input
+                className="lib-create-input"
+                placeholder="Playlist name…"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+                autoFocus
+              />
+              <button type="button" className="lib-btn lib-btn--primary" onClick={handleCreate}>Create</button>
+              <button type="button" className="lib-btn" onClick={() => setCreating(false)}>Cancel</button>
+            </div>
+          ) : (
+            <button type="button" className="lib-btn lib-btn--primary" onClick={() => setCreating(true)}>
+              <Plus size={16} aria-hidden="true" /> New Playlist
+            </button>
+          )}
+        </div>
+
+        {playlists.length > 6 && (
+          <div className="lib-filter">
+            <Search size={15} className="lib-filter__icon" aria-hidden="true" />
             <input
-              className="lib-create-input"
-              placeholder="Playlist name…"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-              autoFocus
+              type="search"
+              className="lib-filter__input"
+              placeholder="Filter playlists & albums…"
+              aria-label="Filter playlists and albums"
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
             />
-            <button className="lib-btn lib-btn--primary" onClick={handleCreate}>Create</button>
-            <button className="lib-btn" onClick={() => setCreating(false)}>Cancel</button>
           </div>
-        ) : (
-          <button className="lib-btn lib-btn--primary" onClick={() => setCreating(true)}>
-            <Plus size={16} /> New Playlist
+        )}
+      </div>
+
+      <div className="section-bar">
+        <div className="section-bar__left">
+          <h2 className="section-bar__title">Collections</h2>
+          <span className="section-bar__count">{filteredPlaylists.length}</span>
+        </div>
+        {filteredPlaylists.length > 0 && (
+          <button
+            type="button"
+            className="collapse-btn"
+            aria-expanded={!sectionCollapsed}
+            onClick={() => setSectionCollapsed((prev) => !prev)}
+          >
+            {sectionCollapsed ? (
+              <>Expand <ChevronDown size={15} aria-hidden="true" /></>
+            ) : (
+              <>Collapse <ChevronUp size={15} aria-hidden="true" /></>
+            )}
           </button>
         )}
       </div>
-      <ul className="lib-list">
-        {playlists.map((p) => (
-          <motion.li
-            key={p.playlist_id}
-            className="lib-list__item"
-            whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
-            onClick={() => onSelectItem?.({ id: p.playlist_id, name: p.name, type: 'playlists' })}
-          >
-            <div className="result-thumb">▶</div>
-            <span className="lib-list__name">{p.name}</span>
-            <button
-              className="lib-list__delete"
-              onClick={(e) => handleDelete(p.playlist_id, e)}
-              title="Delete playlist"
-            >
-              <Trash2 size={16} />
-            </button>
-          </motion.li>
-        ))}
-      </ul>
+
+      {!sectionCollapsed && (
+        filteredPlaylists.length === 0 ? (
+          <p className="section-placeholder">
+            {filterQuery.trim()
+              ? `No playlists matching "${filterQuery.trim()}".`
+              : 'No playlists yet. Create one above to get started.'}
+          </p>
+        ) : (
+          <>
+            <div className="media-grid">
+              {visiblePlaylists.map((p) => {
+                const cover = p.cover_art || fallbackCovers[p.playlist_id] || null;
+                return (
+                  <motion.div
+                    key={p.playlist_id}
+                    className="media-card"
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => onSelectItem?.({ id: p.playlist_id, name: p.name, type: 'playlists' })}
+                  >
+                    <div className="media-card__art-wrap">
+                      {cover ? (
+                        <img src={cover} alt={p.name} className="media-card__art" loading="lazy" />
+                      ) : (
+                        <div className="media-card__art media-card__art--placeholder" aria-hidden="true">
+                          <Disc3 size={30} />
+                        </div>
+                      )}
+                      <span className="media-card__play-badge" aria-hidden="true">
+                        <Play size={16} fill="currentColor" />
+                      </span>
+                      {!p.is_album && (
+                        <button
+                          type="button"
+                          className="media-card__delete"
+                          onClick={(e) => handleDelete(p.playlist_id, e)}
+                          title="Delete playlist"
+                          aria-label={`Delete ${p.name}`}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="media-card__body">
+                      <p className="media-card__title" title={p.name}>{p.name}</p>
+                      <p className="media-card__sub">{p.is_album ? 'Album' : 'Playlist'}</p>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+
+            {hasMore && (
+              <div className="show-more-wrap">
+                <button
+                  type="button"
+                  className="show-more-btn"
+                  onClick={() => setShowAll((prev) => !prev)}
+                >
+                  {showAll ? (
+                    <>Show fewer <ChevronUp size={15} aria-hidden="true" /></>
+                  ) : (
+                    <>Show all {filteredPlaylists.length} collections <ChevronDown size={15} aria-hidden="true" /></>
+                  )}
+                </button>
+              </div>
+            )}
+          </>
+        )
+      )}
     </div>
   );
 }
@@ -203,56 +367,121 @@ function PlaylistsPanel({ onSelectItem }: InputProps) {
 function LikedSongsPanel({ onSelectItem }: InputProps) {
   const { likedSongIds, toggleLike } = usePlayerStore();
   const { getToken } = useAuth();
-  const ids = [...likedSongIds];
-  const [songs, setSongs] = useState<{ id: string; name: string, cover_art: string }[]>([]);
+  const ids = useMemo(() => [...likedSongIds], [likedSongIds]);
+  const idsKey = ids.join(',');
+  const [songs, setSongs] = useState<{ id: string; name: string; artist: string; cover_art: string | null }[]>([]);
   const [authToken, setAuthToken] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     getToken().then((token) => {
-      if (token) {
-        setAuthToken(token);
-      }
+      if (token) setAuthToken(token);
     });
   }, [getToken]);
 
   useEffect(() => {
-    if (!ids.length) return;
+    if (!ids.length) {
+      setSongs([]);
+      return;
+    }
+    let cancelled = false;
     const fetchSongs = async () => {
       try {
-        // TODO: Consider batching requests or using a single endpoint to fetch multiple songs to reduce the number of API calls.
-        const songPromises = ids.map((id) => getSong(id));
-        const songData = await Promise.all(songPromises);
-        setSongs(songData.map((s) => ({ id: s.song_id, name: s.title, cover_art: s.meta.cover_art ?? '' })));
+        const songData = await Promise.all(ids.map((id) => getSong(id)));
+        if (cancelled) return;
+        setSongs(
+          songData.map((s) => ({
+            id: s.song_id,
+            name: s.title,
+            artist: s.artist_names?.join(', ') ?? '',
+            cover_art: getSongCoverArt(s),
+          })),
+        );
       } catch (error) {
         console.error("Error fetching liked songs:", error);
       }
     };
     fetchSongs();
-  }, []);
+    return () => { cancelled = true; };
+  }, [idsKey]);
 
-  if (!ids.length) return <p className="section-placeholder">No liked songs yet. Hit ♥ on any track!</p>;
+  if (!ids.length) return <p className="section-placeholder">No liked songs yet. Tap the heart on any track to save it here.</p>;
+
+  const visibleSongs = showAll ? songs : songs.slice(0, INITIAL_LIST_COUNT);
 
   return (
     <div className="lib-panel">
-      <ul className="lib-list">
-        {songs.map((song: { id: string; name: string, cover_art: string }) => (
-          <motion.li
-            key={song.id}
-            className="lib-list__item"
-            whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
-            onClick={() => onSelectItem?.({ id: song.id, name: song.name, type: 'songs' })}
-          >
-            {song.cover_art
-              ? <img src={song.cover_art} alt={song.name} className="result-thumb" />
-              : <img src={song.cover_art} alt={song.name} className="result-thumb" />
-            }
-            <span className="lib-list__name">{song.name}</span>
-            <button className="lib-list__delete" onClick={() => toggleLike(authToken, song.id, 'song')}>
-              <Trash2 size={16} />
-            </button>
-          </motion.li>
-        ))}
-      </ul>
+      <div className="section-bar">
+        <div className="section-bar__left">
+          <h2 className="section-bar__title">Liked Songs</h2>
+          <span className="section-bar__count">{songs.length}</span>
+        </div>
+        <button
+          type="button"
+          className="collapse-btn"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((prev) => !prev)}
+        >
+          {collapsed ? (
+            <>Expand <ChevronDown size={15} aria-hidden="true" /></>
+          ) : (
+            <>Collapse <ChevronUp size={15} aria-hidden="true" /></>
+          )}
+        </button>
+      </div>
+
+      {!collapsed && (
+        <>
+          <ul className="lib-list">
+            {visibleSongs.map((song) => (
+              <motion.li
+                key={song.id}
+                className="lib-list__item"
+                whileHover={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
+                onClick={() => onSelectItem?.({ id: song.id, name: song.name, type: 'songs' })}
+              >
+                {song.cover_art ? (
+                  <img src={song.cover_art} alt={song.name} className="result-thumb" loading="lazy" />
+                ) : (
+                  <div className="result-thumb" aria-hidden="true"><Music size={18} /></div>
+                )}
+                <div className="lib-list__meta">
+                  <span className="lib-list__name">{song.name}</span>
+                  {song.artist && <span className="lib-list__sub">{song.artist}</span>}
+                </div>
+                <button
+                  type="button"
+                  className="lib-list__delete"
+                  aria-label={`Remove ${song.name} from liked songs`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleLike(authToken, song.id, 'song');
+                  }}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              </motion.li>
+            ))}
+          </ul>
+
+          {songs.length > INITIAL_LIST_COUNT && (
+            <div className="show-more-wrap">
+              <button
+                type="button"
+                className="show-more-btn"
+                onClick={() => setShowAll((prev) => !prev)}
+              >
+                {showAll ? (
+                  <>Show fewer <ChevronUp size={15} aria-hidden="true" /></>
+                ) : (
+                  <>Show all {songs.length} liked songs <ChevronDown size={15} aria-hidden="true" /></>
+                )}
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -268,56 +497,130 @@ function LikedSongsPanel({ onSelectItem }: InputProps) {
 function LikedPlaylistsPanel({ onSelectItem }: InputProps) {
   const { likedPlaylistIds, toggleLike } = usePlayerStore();
   const { getToken } = useAuth();
-  const ids = [...likedPlaylistIds];
-  const [playlists, setPlaylists] = useState<{ id: string; name: string, cover_art: string }[]>([]);
+  const ids = useMemo(() => [...likedPlaylistIds], [likedPlaylistIds]);
+  const idsKey = ids.join(',');
+  const [playlists, setPlaylists] = useState<{ id: string; name: string; cover_art: string | null; is_album: boolean }[]>([]);
   const [authToken, setAuthToken] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     getToken().then((token) => {
-      if (token) {
-        setAuthToken(token);
-      }
+      if (token) setAuthToken(token);
     });
   }, [getToken]);
 
   useEffect(() => {
+    if (!authToken || !ids.length) {
+      if (!ids.length) setPlaylists([]);
+      return;
+    }
+    let cancelled = false;
     const fetchPlaylists = async () => {
-      if (!authToken) return;
       try {
-        // TODO: Consider batching requests or using a single endpoint to fetch multiple playlists to reduce the number of API calls.
-        const playlistPromises = ids.map((id) => getPlaylist(id, authToken));
-        const playlistData = await Promise.all(playlistPromises);
-        setPlaylists(playlistData.map((p) => ({ id: p?.playlist_id ?? '', name: p?.name ?? '', cover_art: p?.cover_art ?? '' })));
+        const playlistData = await Promise.all(ids.map((id) => getPlaylist(id, authToken)));
+        if (cancelled) return;
+        setPlaylists(
+          playlistData
+            .filter(Boolean)
+            .map((p) => ({
+              id: p.playlist_id,
+              name: p.name,
+              cover_art: p.cover_art ?? null,
+              is_album: Boolean(p.is_album),
+            })),
+        );
       } catch (error) {
         console.error("Error fetching liked playlists:", error);
       }
     };
     fetchPlaylists();
-  }, []);
+    return () => { cancelled = true; };
+  }, [authToken, idsKey]);
 
-  if (!ids.length) return <p className="section-placeholder">No liked playlists yet. Hit ♥ on any playlist!</p>;
+  if (!ids.length) return <p className="section-placeholder">No liked playlists yet. Bookmark any playlist or album to save it here.</p>;
+
+  const visiblePlaylists = showAll ? playlists : playlists.slice(0, INITIAL_GRID_COUNT);
 
   return (
     <div className="lib-panel">
-      <ul className="lib-list">
-        {playlists.map((playlist) => (
-          <motion.li
-            key={playlist.id}
-            className="lib-list__item"
-            whileHover={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
-            onClick={() => onSelectItem?.({ id: playlist.id, name: playlist.name, type: 'playlists' })}
-          >
-            {playlist.cover_art
-              ? <img src={playlist.cover_art} alt={playlist.name} className="result-thumb" />
-              : <img src={playlist.cover_art} alt={playlist.name} className="result-thumb" />
-            }
-            <span className="lib-list__name">{playlist.name}</span>
-            <button className="lib-list__delete" onClick={() => toggleLike(authToken, playlist.id, 'playlist')}>
-              <Trash2 size={16} />
-            </button>
-          </motion.li>
-        ))}
-      </ul>
+      <div className="section-bar">
+        <div className="section-bar__left">
+          <h2 className="section-bar__title">Saved Collections</h2>
+          <span className="section-bar__count">{playlists.length}</span>
+        </div>
+        <button
+          type="button"
+          className="collapse-btn"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((prev) => !prev)}
+        >
+          {collapsed ? (
+            <>Expand <ChevronDown size={15} aria-hidden="true" /></>
+          ) : (
+            <>Collapse <ChevronUp size={15} aria-hidden="true" /></>
+          )}
+        </button>
+      </div>
+
+      {!collapsed && (
+        <>
+          <div className="media-grid">
+            {visiblePlaylists.map((playlist) => (
+              <motion.div
+                key={playlist.id}
+                className="media-card"
+                whileTap={{ scale: 0.98 }}
+                onClick={() => onSelectItem?.({ id: playlist.id, name: playlist.name, type: 'playlists' })}
+              >
+                <div className="media-card__art-wrap">
+                  {playlist.cover_art ? (
+                    <img src={playlist.cover_art} alt={playlist.name} className="media-card__art" loading="lazy" />
+                  ) : (
+                    <div className="media-card__art media-card__art--placeholder" aria-hidden="true">
+                      <Disc3 size={30} />
+                    </div>
+                  )}
+                  <span className="media-card__play-badge" aria-hidden="true">
+                    <Play size={16} fill="currentColor" />
+                  </span>
+                  <button
+                    type="button"
+                    className="media-card__delete"
+                    aria-label={`Remove ${playlist.name} from liked playlists`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleLike(authToken, playlist.id, 'playlist');
+                    }}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="media-card__body">
+                  <p className="media-card__title" title={playlist.name}>{playlist.name}</p>
+                  <p className="media-card__sub">{playlist.is_album ? 'Album' : 'Playlist'}</p>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+
+          {playlists.length > INITIAL_GRID_COUNT && (
+            <div className="show-more-wrap">
+              <button
+                type="button"
+                className="show-more-btn"
+                onClick={() => setShowAll((prev) => !prev)}
+              >
+                {showAll ? (
+                  <>Show fewer <ChevronUp size={15} aria-hidden="true" /></>
+                ) : (
+                  <>Show all {playlists.length} saved collections <ChevronDown size={15} aria-hidden="true" /></>
+                )}
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -345,6 +648,7 @@ function GeneratedSongsPanel() {
   const [quota, setQuota] = useState<{ limit: number; remaining: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showAllSongs, setShowAllSongs] = useState(false);
 
   const loadFeed = useCallback(async () => {
     try {
@@ -425,6 +729,8 @@ function GeneratedSongsPanel() {
     );
   }
 
+  const visibleGenerated = showAllSongs ? songs : songs.slice(0, INITIAL_LIST_COUNT);
+
   return (
     <div className="lib-panel gen-panel">
       {quota && (
@@ -464,7 +770,7 @@ function GeneratedSongsPanel() {
         <section className="gen-section">
           <h2 className="gen-section__title">Completed Tracks</h2>
           <ul className="song-list">
-            {songs.map((song, idx) => (
+            {visibleGenerated.map((song, idx) => (
               <SongRow
                 key={song.song_id}
                 song={song}
@@ -474,6 +780,21 @@ function GeneratedSongsPanel() {
               />
             ))}
           </ul>
+          {songs.length > INITIAL_LIST_COUNT && (
+            <div className="show-more-wrap">
+              <button
+                type="button"
+                className="show-more-btn"
+                onClick={() => setShowAllSongs((prev) => !prev)}
+              >
+                {showAllSongs ? (
+                  <>Show fewer <ChevronUp size={15} aria-hidden="true" /></>
+                ) : (
+                  <>Show all {songs.length} generated tracks <ChevronDown size={15} aria-hidden="true" /></>
+                )}
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>

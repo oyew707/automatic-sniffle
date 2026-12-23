@@ -46,6 +46,13 @@ export function Sidebar({ isMobileOpen, onClose }: SidebarProps) {
   const { isSignedIn, getToken } = useAuth();
 
   useEffect(() => {
+    document.documentElement.style.setProperty('--sidebar-width', isCollapsed ? '72px' : '228px');
+    return () => {
+      document.documentElement.style.removeProperty('--sidebar-width');
+    };
+  }, [isCollapsed]);
+
+  useEffect(() => {
     if (USE_MOCK_DATA) {
       setIsAdmin(true);
       return;
@@ -89,8 +96,14 @@ export function Sidebar({ isMobileOpen, onClose }: SidebarProps) {
         <div className="sidebar__header">
           {
             !isMobileOpen && (
-              <button className="sidebar__toggle-btn" onClick={() => setIsCollapsed(!isCollapsed)}>
-                <Menu size={20} />
+              <button
+                type="button"
+                className="sidebar__toggle-btn"
+                onClick={() => setIsCollapsed(!isCollapsed)}
+                aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              >
+                <Menu size={20} aria-hidden="true" />
               </button>
             )
           }
