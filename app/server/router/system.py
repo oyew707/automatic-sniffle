@@ -16,6 +16,7 @@ from fastapi.encoders import jsonable_encoder
 from app.db.repository.song_repo import get_trending_songs
 from app.db.repository.playlist_repo import get_trending_playlists
 from app.db.repository.artist_repo import get_trending_artists
+from app.server.router.songs import _rewrite_cover_art
 from app.utils.logger import get_logger
 from fastapi.responses import JSONResponse, PlainTextResponse
 
@@ -102,7 +103,15 @@ def get_trending(limit: int = 10, target_type: str = "song") -> list[dict[str, s
     """
     try:
         if target_type == "song":
-            trending_items = get_trending_songs(limit=limit)
+            trending_items = [
+                {
+                    **item,
+                    "cover_art": _rewrite_cover_art(
+                        item.get("id"), item.get("cover_art")
+                    ),
+                }
+                for item in get_trending_songs(limit=limit)
+            ]
         elif target_type == "playlist":
             trending_items = get_trending_playlists(limit=limit)
         elif target_type == "artist":
