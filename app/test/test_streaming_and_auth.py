@@ -668,6 +668,21 @@ class TestStreamingAndAuth(unittest.TestCase):
         self.assertEqual(playlist_body["name"], "Modal Soul")
         self.assertEqual(playlist_body["description"], "Classic album")
 
+    def test_trending_songs_rewrites_s3_cover_art(self):
+        from app.server.router import system as system_router
+
+        sid = uuid4()
+        client = self._build_client(signed_in=False)
+
+        with patch.object(
+            system_router,
+            "get_trending_songs",
+            return_value=[{"id": str(sid), "name": "Spiracle", "count": 5, "cover_art": f"s3://covers/{sid}.png"}],
+        ):
+            tr_song_resp = client.get("/api/trending/song")
+        self.assertEqual(tr_song_resp.status_code, 200)
+        self.assertEqual(tr_song_resp.json()[0]["cover_art"], f"/api/songs/{sid}/cover")
+
 
 if __name__ == "__main__":
     unittest.main()

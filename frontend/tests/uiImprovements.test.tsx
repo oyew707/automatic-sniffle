@@ -100,6 +100,14 @@ describe('resolvePlaylistCoverArt helper', () => {
   test('returns null when neither playlist nor songs have cover art', () => {
     expect(resolvePlaylistCoverArt({ cover_art: '' }, [makeSong(2)])).toBeNull();
   });
+
+  test('ignores internal s3:// URIs and falls back to first renderable song cover', () => {
+    const cover = resolvePlaylistCoverArt(
+      { cover_art: 's3://covers/d81e1217-7d20-4519-97ea-c7278e7a095a.png' },
+      [makeSong(1)],
+    );
+    expect(cover).toBe('https://cdn.example.com/first-song.jpg');
+  });
 });
 
 describe('ExplorePage — Top Artists listens label', () => {

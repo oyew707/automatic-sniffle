@@ -40,7 +40,11 @@ _PLAYLIST_COVER_ART_SQL = """
         NULLIF(p.cover_art, ''),
         CASE
             WHEN p.is_album THEN (
-                SELECT NULLIF(s.meta->>'cover_art', '')
+                SELECT CASE
+                    WHEN LEFT(s.meta->>'cover_art', 5) = 's3://'
+                        THEN '/api/songs/' || s.song_id::text || '/cover'
+                    ELSE NULLIF(s.meta->>'cover_art', '')
+                END
                 FROM songs s
                 WHERE s.meta->>'album' = p.playlist_id::text
                   AND NULLIF(s.meta->>'cover_art', '') IS NOT NULL
@@ -48,7 +52,11 @@ _PLAYLIST_COVER_ART_SQL = """
                 LIMIT 1
             )
             ELSE (
-                SELECT NULLIF(s.meta->>'cover_art', '')
+                SELECT CASE
+                    WHEN LEFT(s.meta->>'cover_art', 5) = 's3://'
+                        THEN '/api/songs/' || s.song_id::text || '/cover'
+                    ELSE NULLIF(s.meta->>'cover_art', '')
+                END
                 FROM playlist_songs ps
                 JOIN songs s ON ps.song_id = s.song_id
                 WHERE ps.playlist_id = p.playlist_id
